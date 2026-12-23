@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Lightning Alley</title>
+<meta name="claude:search" content="A pixel art 2D platformer beat 'em up. The player runs, jumps and punches through street stages and dungeons with bosses, earns coins and buys upgrades and outfits in a shop. Has touch and keyboard controls.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;background:#140c1c;color:#fff;font-family:'Press Start 2P',monospace;touch-action:none}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.hidden{display:none!important}
+.btn{position:fixed;width:66px;height:66px;border:3px solid #fff9;background:#0007;color:#fff;font:20px 'Press Start 2P',monospace;touch-action:none}
+.btn.on{background:#ffd23f;color:#222}
+#L{left:12px;bottom:24px}#R{left:90px;bottom:24px}#J{right:90px;bottom:24px}#P{right:12px;bottom:66px}
+#pause{position:fixed;top:40px;right:8px;width:36px;height:36px;border:2px solid #fff9;background:#0007;color:#fff;font:10px 'Press Start 2P',monospace}
+#screen{position:fixed;inset:0;z-index:2;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 16px;background:#140c1ccc;text-align:center}
+#screen>:first-child{margin-top:auto}#screen>:last-child{margin-bottom:auto}
+h1{font-size:24px;line-height:1.4;color:#ffd23f;text-shadow:4px 4px #a8323e}
+h2{font-size:16px;color:#ffd23f}
+p{font-size:10px;line-height:2}
+.menu{width:100%;max-width:320px;padding:14px 8px;border:3px solid #fff;background:#3b2d5c;color:#fff;font:11px/1.8 'Press Start 2P',monospace;box-shadow:4px 4px #000;flex-shrink:0}
+.menu:active{transform:translate(3px,3px);box-shadow:1px 1px #000}
+.menu.gold{background:#c27a1a}
+.menu:disabled{opacity:.45}
+.bar{width:220px;height:20px;border:3px solid #fff;padding:2px;flex-shrink:0}
+.bar i{display:block;height:100%;width:0;background:#ffd23f}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="pad" class="hidden">
+  <button class="btn" id="L" aria-label="Left">◀</button>
+  <button class="btn" id="R" aria-label="Right">▶</button>
+  <button class="btn" id="J" aria-label="Jump">▲</button>
+  <button class="btn" id="P" aria-label="Punch">👊</button>
+  <button id="pause" aria-label="Pause">II</button>
+</div>
+<div id="screen"></div>
+<script>
+// Player progress, kept in the browser
+const Save = {
+  key: 'lightning-alley-v1',
+  data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true },
+  load() {
+    try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
+  },
+  store() {
+    try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {}
+  }
+};
+</script>
+<script>
+// Small chiptune sound effects made with the Web Audio API
+const Sfx = {
+  ctx: null,
+  unlock() {
+    try {
+      this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      this.ctx.resume();
+    } catch (e) {}
+  },
+  play(name) {
+    if (!this.ctx || !Save.data.sound) return;
+    const [from, to, time, type] = {
+      jump: [250, 600, .12, 'square'], punch: [180, 60, .08, 'square'],
+      coin: [900, 1400, .09, 'square'], hurt: [300, 50, .25, 'sawtooth'],
+      kill: [500, 80, .18, 'triangle'], win: [400, 1200, .5, 'square']
+    }[name];
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = this.ctx.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + time);
+    g.gain.setValueAtTime(.06, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + time);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(t);
+    o.stop(t + time);
+  }
+};
+</script>
+<script>
+// All pixel art is drawn from text. Each letter is one pixel color.
+const PAL = { k: '#1a1020', w: '#ffffff', s: '#f2b880', d: '#c9825a', y: '#ffd23f', r: '#e43b44',
+  g: '#63c74d', G: '#2f7d46', b: '#3d8bfd', B: '#2456a8', m: '#9aa5b8', M: '#5a6478', p: '#a45ee5', P: '#6b2fa0', n: '#3a3344' };
+
+const HEAD = [
+  '.....kkkkkk.....',
+  '....kkkkkkkk....',
+  '...kkkkkkkkkk...',
+  '...yyyyyyyyyy...',
+  '.yyksssssssssk..',
+  'yy.ksssswksswk..',
+  '...ksssswksswk..',
+  '...ksssssssssk..',
+  '....kddssssdk...'];
+const HERO = {
+  idle: ['....kccccccck...', '...kcccyccccck..', '...kscccycccsk..', '...kscccccccsk..', '....kCCCCCCCk...', '....knnnnnnnk...', '....knnk.knnk...', '....kwwk.kwwk...'],
+  run1: ['....kccccccck...', '..kscccycccck...', '..ksccccycccsk..', '....kccccccksk..', '....kCCCCCCCk...', '...knnnk.knnnk..', '..knnk.....knnk.', '..kww......kwwk.'],
+  run2: ['....kccccccck...', '....kccyccccsk..', '...kscccyccccsk.', '...ks.kcccccck..', '....kCCCCCCCk...', '.....knnnnnk....', '......knnnk.....', '......kwwwk.....'],
+  punch: ['....kccccccck...', '...kcccycccccccs', '...kscccycccccss', '...kscccccck....', '....kCCCCCCCk...', '...knnnk.knnk...', '..knnk....knnk..', '..kwwk....kwwk..']
+};
+const SKINS = {
+  blue: { name: 'Street Blue', c: '#3d8bfd', C: '#2456a8', price: 0 },
+  red: { name: 'Fire Red', c: '#e43b44', C: '#8f1f33', price: 150 },
+  green: { name: 'Jungle Green', c: '#63c74d', C: '#2f7d46', price: 250 },
+  gold: { name: 'Gold Champion', c: '#ffd23f', C: '#c27a1a', price: 600 }
+};
+const ART = {
+  bot: ['......rr......', '......kk......', '..kkkkkkkkkk..', '..kmmmmmmmmk..', '..kmrrmmrrmk..', '..kmmmmmmmmk..', '..kkkkkkkkkk..', '.kMmmmmmmmmMk.', 'kMkmyymmmmkMkk', 'kMkmmmmmmmkMk.', '.k.kMMMMMMk.k.', '...kMk..kMk...', '..kkkk..kkkk..'],
+  slime: ['.....kkkk.....', '...kkggggkk...', '..kggwgggggk..', '.kggwggggggGk.', '.kgkkggggkkGk.', 'kggkwggggkwgGk', 'kgggggggggggGk', 'kGgggggggggGGk', '.kkkkkkkkkkkk.'],
+  bat: ['k............k', 'kk....kk....kk', 'kPk..kppk..kPk', 'kPPkkppppkkPPk', 'kPPPpyppyPPPPk', '.kPkppppppkPk.', '..k.kpwwpk.k..', '.....kkkk.....'],
+  boss: ['.kk..........kk.', '.kyk........kyk.', '.kyykkkkkkkkyyk.', '..kpppppppppppk.', '..kpwwpppppwwpk.', '..kpwrpppppwrpk.', '..kpppppppppppk.', '..kppkwkwkwkppk.', '.kkPPPPPPPPPPkk.', 'kPPkpppppppkPPk.', 'kPPkppyyypppkPPk', 'kssk ppppppkkssk', '.kk.kPPPPPPk.kk.', '....kPPkkPPk....', '...kPPk..kPPk...', '..kkkkk..kkkkk..']
+};
+
+function makeSprite(rows, extra) {
+  const pal = Object.assign({}, PAL, extra), c = document.createElement('canvas');
+  c.width = Math.max(...rows.map(r => r.length));
+  c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); }
+  }));
+  return c;
+}
+const Sprites = {};
+function buildSprite(name) { Sprites[name] = makeSprite(ART[name]); }
+function buildHero(skin) {
+  for (const pose in HERO) Sprites[skin + '_' + pose] = makeSprite(HEAD.concat(HERO[pose]), SKINS[skin]);
+}
+</script>
+<script>
+// Edit this file to add your own stages and dungeons
+const THEMES = {
+  street: { sky: ['#5fb8ff', '#d7f3ff'], ground: '#8a5a3c', top: '#63c74d', deco: 'city' },
+  market: { sky: ['#f7775a', '#ffd89a'], ground: '#7a4a3a', top: '#e8b04a', deco: 'city' },
+  factory: { sky: ['#141a3a', '#4b3f72'], ground: '#3f4458', top: '#9aa5b8', deco: 'city' },
+  cave: { sky: ['#0d0a14', '#2a2036'], ground: '#4a3b52', top: '#7a6288', deco: 'wall' },
+  crypt: { sky: ['#06110f', '#163630'], ground: '#2e4a46', top: '#4f8a78', deco: 'wall' },
+  lava: { sky: ['#1a0606', '#5a1a10'], ground: '#4a2420', top: '#f2761e', deco: 'wall' }
+};
+const STAGES = [
+  { name: 'Corner Street', theme: 'street', len: 1500, pits: [[560, 60], [1050, 70]], plats: [[330, 130, 80], [700, 115, 90], [880, 80, 70]],
+    enemies: [['slime', 300], ['bot', 480], ['slime', 760], ['bot', 950], ['bot', 1300]] },
+  { name: 'Sunset Market', theme: 'market', len: 1800, pits: [[450, 70], [900, 90], [1350, 70]], plats: [[260, 125, 80], [620, 125, 90], [910, 130, 60], [1100, 100, 110]],
+    enemies: [['bot', 300], ['bat', 600], ['slime', 750], ['bot', 1130], ['bat', 1250], ['bot', 1550], ['slime', 1650]] },
+  { name: 'Night Factory', theme: 'factory', len: 1700, pits: [[500, 80], [900, 80]], plats: [[330, 125, 90], [640, 105, 100], [1100, 125, 90]],
+    enemies: [['bot', 320], ['bat', 700], ['bot', 780], ['bat', 1000], ['bot', 1150]], boss: 14 }
+];
+const DUNGEONS = [
+  { name: 'Slime Cave', theme: 'cave', reward: 100, rooms: [['slime', 'slime', 'slime'], ['slime', 'slime', 'bat', 'slime'], ['slime', 'bat', 'bot', 'slime']] },
+  { name: 'Old Crypt', theme: 'crypt', reward: 200, rooms: [['bat', 'bat', 'slime'], ['bot', 'bot', 'bat'], ['bot', 'bat', 'bat', 'slime'], ['bot', 'bot', 'bot']] },
+  { name: 'Lava Keep', theme: 'lava', reward: 400, rooms: [['bot', 'bot', 'bat'], ['bat', 'bat', 'bat', 'bot'], ['bot', 'slime', 'bot', 'bat'], ['boss']] }
+];
+</script>
+<script>
+// Game engine: physics, combat and drawing
+const VH = 200, GY = 165;
+const cv = document.getElementById('game'), g = cv.getContext('2d');
+let VW = 320, SCALE = 1, OY = 0;
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  SCALE = Math.min(h / VH, w / 230);
+  VW = Math.ceil(w / SCALE);
+  OY = Math.round(Math.max(0, h / SCALE - VH) * .4);
+  cv.width = VW;
+  cv.height = Math.ceil(h / SCALE);
+  g.imageSmoothingEnabled = false;
+}
+
+const TYPES = {
+  slime: { w: 14, h: 9, hp: 2, speed: 28, coin: 5 },
+  bot: { w: 14, h: 13, hp: 3, speed: 42, coin: 8 },
+  bat: { w: 14, h: 8, hp: 2, speed: 48, coin: 10, fly: true },
+  boss: { w: 32, h: 32, hp: 24, speed: 40, coin: 100 }
+};
+const keys = { L: 0, R: 0, J: 0, P: 0 };
+const Game = { running: false, level: null };
+
+function makeEnemy(type, x, hp) {
+  const t = TYPES[type];
+  return { type, x, y: t.fly ? GY - 45 : GY - t.h, w: t.w, h: t.h, vx: 0, vy: 0, hp: hp || t.hp, max: hp || t.hp, hit: 0, seed: x, jump: 2 };
+}
+
+Game.start = function (mode, index) {
+  this.mode = mode; this.index = index; this.room = 0; this.earned = 0; this.time = 0;
+  this.maxHp = 4 + Save.data.hp;
+  this.p = { x: 30, y: GY - 16, w: 10, h: 16, vx: 0, vy: 0, dir: 1, hp: this.maxHp, atk: 0, cool: 0, inv: 0, jumps: 0, ground: false, safe: 30 };
+  this.loadArea();
+  this.running = true;
+};
+
+Game.loadArea = function () {
+  if (this.mode === 'stage') {
+    const s = STAGES[this.index];
+    this.level = s;
+    this.enemies = s.enemies.map(([t, x]) => makeEnemy(t, x));
+    if (s.boss) this.enemies.push(makeEnemy('boss', s.len - 250, s.boss));
+  } else {
+    const d = DUNGEONS[this.index];
+    this.level = { theme: d.theme, len: 520, pits: [], plats: [[90, 122, 70], [220, 88, 80], [360, 122, 70]] };
+    this.enemies = d.rooms[this.room].map((t, i, a) => makeEnemy(t, 200 + i * (240 / a.length)));
+  }
+  const L = this.level;
+  this.solids = [];
+  let start = 0;
+  for (const [x, w] of L.pits) { this.solids.push({ x: start, y: GY, w: x - start, ground: true }); start = x + w; }
+  this.solids.push({ x: start, y: GY, w: L.len - start + 400, ground: true });
+  for (const [x, y, w] of L.plats) this.solids.push({ x, y, w });
+  this.coins = [];
+  if (this.mode === 'stage') {
+    for (const [x, y, w] of L.plats) for (let i = 1; i < 4; i++) this.coins.push({ x: x + w * i / 4, y: y - 10 });
+    for (const [x, w] of L.pits) this.coins.push({ x: x + w / 2, y: GY - 50 });
+  }
+  this.parts = []; this.cam = 0; this.shake = 0;
+  Object.assign(this.p, { x: 30, y: GY - 16, vy: 0, safe: 30, inv: 1 });
+};
+
+Game.body = function (o, dt) {
+  o.vy += 700 * dt;
+  o.x = Math.max(0, Math.min(o.x + o.vx * dt, this.level.len - o.w));
+  const bottom = o.y + o.h;
+  o.y += o.vy * dt;
+  o.ground = false;
+  for (const s of this.solids) {
+    if (o.vy >= 0 && o.x + o.w > s.x && o.x < s.x + s.w && bottom <= s.y + 1 && o.y + o.h >= s.y) {
+      o.y = s.y - o.h; o.vy = 0; o.ground = true;
+      if (o === this.p && s.ground && o.x > s.x + 15 && o.x < s.x + s.w - 40) o.safe = o.x;
+    }
+  }
+};
+
+const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+Game.burst = function (x, y, color, n) {
+  for (let i = 0; i < n; i++) this.parts.push({ x, y, vx: (Math.random() - .5) * 140, vy: -Math.random() * 130, t: .45, color });
+};
+
+Game.hurt = function (fromX) {
+  const p = this.p;
+  if (p.inv > 0) return;
+  p.hp--; p.inv = 1.3; p.vy = -150; p.x = Math.max(0, p.x + (p.x < fromX ? -16 : 16)); this.shake = .2;
+  Sfx.play('hurt');
+  if (p.hp <= 0) this.finish(false);
+};
+
+Game.finish = function (won) {
+  this.running = false;
+  let bonus = 0;
+  if (won) {
+    Sfx.play('win');
+    if (this.mode === 'stage') {
+      bonus = 50 * (this.index + 1);
+      Save.data.stage = Math.max(Save.data.stage, this.index + 1);
+    } else {
+      bonus = DUNGEONS[this.index].reward;
+      if (!Save.data.dungeons.includes(this.index)) Save.data.dungeons.push(this.index);
+    }
+  }
+  Save.data.coins += this.earned + bonus;
+  Save.store();
+  UI.result(won, this.earned + bonus);
+};
+
+Game.update = function (dt) {
+  const p = this.p, L = this.level;
+  this.time += dt;
+  p.vx = (keys.R - keys.L) * (85 + Save.data.speed * 12);
+  if (p.vx) p.dir = Math.sign(p.vx);
+  if (keys.J === 1) {
+    keys.J = 2;
+    if (p.ground || p.jumps < 1) { if (!p.ground) p.jumps++; p.vy = -245; Sfx.play('jump'); }
+  }
+  if (keys.P === 1) {
+    keys.P = 2;
+    if (p.cool <= 0) {
+      p.atk = .15; p.cool = .28; Sfx.play('punch');
+      const box = { x: p.dir > 0 ? p.x + p.w - 2 : p.x - 16, y: p.y, w: 18, h: p.h };
+      for (const e of this.enemies) if (overlap(box, e)) {
+        e.hp -= 1 + Save.data.power;
+        e.hit = .25; e.vx = p.dir * (e.type === 'boss' ? 30 : 120); e.vy = e.type === 'boss' ? e.vy : -90;
+        this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffd23f', 6); this.shake = .08;
+      }
+    }
+  }
+  this.body(p, dt);
+  if (p.ground) p.jumps = 0;
+  p.atk -= dt; p.cool -= dt; p.inv -= dt; this.shake -= dt;
+  if (p.y > VH + 30) { p.x = p.safe; p.y = 40; p.vy = 0; p.inv = 0; this.hurt(p.x); if (!this.running) return; }
+
+  for (const e of this.enemies) {
+    const t = TYPES[e.type], dx = p.x - e.x, near = Math.abs(dx) < 200;
+    e.hit -= dt;
+    if (e.hit <= 0) e.vx = near ? Math.sign(dx) * t.speed : Math.sin(this.time + e.seed) * 15;
+    if (t.fly) {
+      const target = near ? p.y + 2 : GY - 45 + Math.sin(this.time * 3 + e.seed) * 8;
+      e.x += e.vx * dt;
+      e.y += Math.sign(target - e.y) * Math.min(Math.abs(target - e.y), 30 * dt);
+    } else {
+      if (e.type === 'boss') {
+        e.jump -= dt;
+        if (e.jump <= 0 && e.ground && near) { e.vy = -260; e.jump = 2.2; }
+      } else if (e.ground && e.hit <= 0) {
+        // Walking enemies stop at ledges
+        const ahead = e.x + (e.vx > 0 ? e.w + 3 : -3);
+        if (!this.solids.some(s => ahead > s.x && ahead < s.x + s.w && Math.abs(s.y - e.y - e.h) < 2)) e.vx = 0;
+      }
+      this.body(e, dt);
+    }
+    if (e.hp > 0 && e.hit <= 0 && overlap(p, e)) {
+      if (e.type !== 'boss' && p.vy > 60 && p.y + p.h < e.y + e.h * .7) { e.hp = 0; p.vy = -200; }
+      else { this.hurt(e.x); if (!this.running) return; }
+    }
+  }
+  this.enemies = this.enemies.filter(e => {
+    if (e.hp > 0 && e.y < VH + 60) return true;
+    this.earned += TYPES[e.type].coin;
+    this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffffff', 12);
+    Sfx.play('kill');
+    return false;
+  });
+  this.coins = this.coins.filter(c => {
+    if (!overlap(p, { x: c.x - 4, y: c.y - 4, w: 8, h: 8 })) return true;
+    this.earned += 5; Sfx.play('coin');
+    return false;
+  });
+  for (const q of this.parts) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 400 * dt; }
+  this.parts = this.parts.filter(q => q.t > 0);
+  this.cam = Math.max(0, Math.min(p.x - VW * .4, L.len - VW));
+
+  // Goal: flag in stages, open door in dungeons
+  if (p.x > L.len - 40) {
+    if (this.mode === 'stage') {
+      if (!this.enemies.some(e => e.type === 'boss')) this.finish(true);
+    } else if (!this.enemies.length) {
+      this.room++;
+      if (this.room >= DUNGEONS[this.index].rooms.length) this.finish(true);
+      else { p.hp = Math.min(this.maxHp, p.hp + 1); this.loadArea(); }
+    }
+  }
+};
+
+function rect(x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
+function sprite(img, x, y, flip, scale = 1) {
+  g.save();
+  g.translate(Math.round(x), Math.round(y));
+  if (flip) { g.translate(img.width * scale, 0); g.scale(-1, 1); }
+  g.drawImage(img, 0, 0, img.width * scale, img.height * scale);
+  g.restore();
+}
+function text(str, x, y, color, align = 'left') {
+  g.font = "8px 'Press Start 2P', monospace";
+  g.textAlign = align;
+  g.fillStyle = '#000'; g.fillText(str, x + 1, y + 1);
+  g.fillStyle = color; g.fillText(str, x, y);
+}
+
+Game.draw = function (time) {
+  const L = this.level, th = THEMES[L ? L.theme : 'market'];
+  const cam = L ? Math.round(this.cam) : time * 20;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  // Banded sky for a pixel look
+  for (let i = 0; i < 12; i++) rect(0, i * cv.height / 12, VW, Math.ceil(cv.height / 12) + 1, i < 6 ? th.sky[0] : th.sky[1]);
+  for (let x = 0; x < VW; x += 4) rect(x, cv.height / 2 - 2 + (x % 8 ? 2 : 0), 4, 2, th.sky[1]);
+  g.translate(0, OY);
+  if (this.shake > 0) g.translate(Math.round(Math.random() * 4 - 2), Math.round(Math.random() * 4 - 2));
+  if (th.deco === 'city') {
+    for (let i = 0; i < VW / 50 + 2; i++) {
+      const n = i + Math.floor(cam * .3 / 50), x = n * 50 - cam * .3, h = 30 + (n * 37 % 55);
+      rect(x, GY - h, 40, h, '#2d244a');
+      for (let y = GY - h + 6; y < GY - 8; y += 10) for (let k = 6; k < 34; k += 10) rect(x + k, y, 4, 4, (n + k + y) % 3 ? '#ffd86b' : '#4a3d70');
+    }
+  } else {
+    const off = -(cam * .4 % 32);
+    for (let y = 30, row = 0; y < GY; y += 16, row++) for (let x = off - 32; x < VW + 32; x += 32) rect(x + (row % 2) * 16, y, 30, 14, '#ffffff0d');
+    for (let x = off + 40; x < VW; x += 128) { rect(x, 80, 3, 12, '#8a5a3c'); rect(x - 1, 72 + (time * 8 % 2 | 0), 5, 8, '#f2761e'); rect(x, 75, 3, 4, '#ffd23f'); }
+  }
+  if (!L) {
+    rect(0, GY, VW, cv.height, th.ground); rect(0, GY, VW, 4, th.top);
+    return;
+  }
+  g.translate(-cam, 0);
+  for (const s of this.solids) {
+    const h = s.ground ? cv.height : 8;
+    rect(s.x, s.y, s.w, h, th.ground);
+    for (let x = s.x; x < s.x + s.w - 6; x += 16) for (let y = s.y + 6; y < s.y + h - 2; y += 10) rect(x + (y % 20 ? 8 : 0), y, 6, 2, '#00000040');
+    rect(s.x, s.y, s.w, 4, th.top);
+    for (let x = s.x; x < s.x + s.w - 2; x += 7) rect(x, s.y + 4, 2, 2, th.top);
+  }
+  const gx = L.len - 24;
+  if (this.mode === 'stage') { rect(gx, GY - 50, 2, 50, '#eee'); rect(gx + 2, GY - 50, 18, 12, '#e43b44'); }
+  else {
+    rect(gx - 4, GY - 34, 26, 34, '#1a1020');
+    rect(gx - 1, GY - 31, 20, 31, this.enemies.length ? '#6a4a30' : '#ffd23f');
+    if (this.enemies.length) for (let x = gx + 3; x < gx + 18; x += 6) rect(x, GY - 31, 1, 31, '#1a1020');
+  }
+  for (const c of this.coins) {
+    const w = 2 + Math.round(Math.abs(Math.cos(time * 4 + c.x)) * 4);
+    rect(c.x - w / 2, c.y - 4, w, 8, '#c27a1a'); rect(c.x - w / 2 + 1, c.y - 3, Math.max(1, w - 2), 6, '#ffd23f');
+  }
+  for (const e of this.enemies) {
+    const img = Sprites[e.type], s = e.type === 'boss' ? 2 : 1;
+    if (!(e.hit > 0 && Math.floor(time * 30) % 2)) sprite(img, e.x + (e.w - img.width * s) / 2, e.y + e.h - img.height * s, this.p.x > e.x, s);
+    if (e.hp < e.max) { rect(e.x, e.y - 6, e.w, 3, '#000'); rect(e.x, e.y - 6, Math.ceil(e.w * Math.max(0, e.hp) / e.max), 3, '#e43b44'); }
+  }
+  const p = this.p;
+  if (!(p.inv > 0 && Math.floor(time * 14) % 2)) {
+    const pose = p.atk > 0 ? 'punch' : !p.ground ? 'run1' : p.vx ? (Math.floor(time * 9) % 2 ? 'run1' : 'run2') : 'idle';
+    sprite(Sprites[Save.data.skin + '_' + pose], p.x - 3, p.y - 1, p.dir < 0);
+  }
+  for (const q of this.parts) rect(q.x, q.y, 2, 2, q.color);
+
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (let i = 0; i < this.maxHp; i++) {
+    const x = 6 + i * 11, c = i < p.hp ? '#e43b44' : '#444';
+    rect(x, 7, 3, 3, c); rect(x + 5, 7, 3, 3, c); rect(x, 9, 8, 3, c); rect(x + 2, 12, 4, 2, c);
+  }
+  text('COINS ' + this.earned, VW - 6, 14, '#ffd23f', 'right');
+  text(this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length, 6, 28, '#fff');
+  if (this.mode === 'dungeon' && !this.enemies.length) text('GO TO THE DOOR >', VW / 2, 45, '#ffd23f', 'center');
+};
+</script>
+<script>
+// Screens: loading, main menu, stage select, dungeons, shop, pause and results
+const $ = id => document.getElementById(id);
+const UI = {
+  show(html, actions = []) {
+    Game.running = false;
+    for (const k in keys) keys[k] = 0;
+    $('pad').classList.add('hidden');
+    const s = $('screen');
+    s.classList.remove('hidden');
+    s.innerHTML = html;
+    actions.forEach(([label, fn, cls, off]) => {
+      const b = document.createElement('button');
+      b.className = 'menu ' + (cls || '');
+      b.textContent = label;
+      b.disabled = !!off;
+      b.onclick = () => { Sfx.unlock(); Sfx.play('coin'); fn(); };
+      s.appendChild(b);
+    });
+    s.scrollTop = 0;
+  },
+  hide() {
+    $('screen').classList.add('hidden');
+    $('pad').classList.remove('hidden');
+  },
+  loading(done) {
+    this.show('<h2>LOADING...</h2><div class="bar"><i id="fill"></i></div><p id="tip">Tip: Jump on small enemies to stomp them!</p>');
+    const jobs = Object.keys(ART).map(n => () => buildSprite(n)).concat(Object.keys(SKINS).map(n => () => buildHero(n)));
+    let i = 0;
+    const step = () => {
+      jobs[i++]();
+      $('fill').style.width = (i / jobs.length * 100) + '%';
+      if (i < jobs.length) setTimeout(step, 180);
+      else setTimeout(done, 400);
+    };
+    step();
+  },
+  menu() {
+    Game.level = null;
+    UI.show('<h1>LIGHTNING<br>ALLEY</h1><p>Coins: ' + Save.data.coins + '</p>', [
+      ['PLAY STAGES', UI.stages, 'gold'],
+      ['DUNGEONS', UI.dungeons],
+      ['SHOP', UI.shop],
+      ['HOW TO PLAY', UI.help],
+      ['SOUND: ' + (Save.data.sound ? 'ON' : 'OFF'), () => { Save.data.sound = !Save.data.sound; Save.store(); UI.menu(); }]
+    ]);
+  },
+  play(mode, i) { UI.hide(); Game.start(mode, i); },
+  stages() {
+    UI.show('<h2>STAGES</h2>', STAGES.map((s, i) => {
+      const locked = i > Save.data.stage;
+      return [(i + 1) + '. ' + s.name + (locked ? ' (LOCKED)' : ''), () => UI.play('stage', i), '', locked];
+    }).concat([['BACK', UI.menu]]));
+  },
+  dungeons() {
+    UI.show('<h2>DUNGEONS</h2><p>Defeat every enemy to open the door.</p>', DUNGEONS.map((d, i) =>
+      [d.name + ' - ' + d.rooms.length + ' rooms, +' + d.reward + (Save.data.dungeons.includes(i) ? ' ★' : ''), () => UI.play('dungeon', i)]
+    ).concat([['BACK', UI.menu]]));
+  },
+  shop() {
+    const d = Save.data;
+    const buy = (price, apply) => () => { if (d.coins >= price) { d.coins -= price; apply(); Save.store(); UI.shop(); } };
+    const items = [['hp', 'MAX HEART +1', 100], ['power', 'PUNCH POWER +1', 200], ['speed', 'RUN SPEED +1', 80]].map(([key, label, base]) => {
+      if (d[key] >= 3) return [label + ' (MAXED)', () => {}, '', true];
+      const price = base * (d[key] + 1);
+      return [label + ' [' + d[key] + '/3] - ' + price, buy(price, () => d[key]++), '', d.coins < price];
+    });
+    const skins = Object.entries(SKINS).map(([id, s]) => {
+      const owned = d.skins.includes(id);
+      if (d.skin === id) return [s.name + ' (WEARING)', () => {}, 'gold', true];
+      if (owned) return [s.name + ' - WEAR', () => { d.skin = id; Save.store(); UI.shop(); }];
+      return [s.name + ' - ' + s.price, buy(s.price, () => { d.skins.push(id); d.skin = id; }), '', d.coins < s.price];
+    });
+    UI.show('<h2>SHOP</h2><p>Coins: ' + d.coins + '</p>', items.concat(skins, [['BACK', UI.menu]]));
+  },
+  help() {
+    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br><br>Keyboard: Arrows, Space, X<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
+  },
+  pause() {
+    UI.show('<h2>PAUSED</h2>', [
+      ['RESUME', () => { UI.hide(); Game.running = true; }, 'gold'],
+      ['QUIT TO MENU', () => { Save.data.coins += Game.earned; Save.store(); UI.menu(); }]
+    ]);
+  },
+  result(won, coins) {
+    const mode = Game.mode, i = Game.index, next = won && mode === 'stage' && i + 1 < STAGES.length;
+    const list = [[next ? 'NEXT STAGE' : 'PLAY AGAIN', () => UI.play(mode, next ? i + 1 : i), 'gold'], ['SHOP', UI.shop], ['MAIN MENU', UI.menu]];
+    UI.show('<h2>' + (won ? 'YOU WIN!' : 'GAME OVER') + '</h2><p>+' + coins + ' coins</p>', list);
+  }
+};
+
+// Controls
+for (const k in keys) {
+  const b = $(k), up = () => { keys[k] = 0; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys[k] = 1; b.classList.add('on'); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, up));
+}
+const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P' };
+addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && Game.running) { e.preventDefault(); if (!e.repeat) keys[k] = 1; } });
+addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; });
+addEventListener('keydown', e => { if (e.code === 'Escape' && Game.running) UI.pause(); });
+addEventListener('contextmenu', e => e.preventDefault());
+$('pause').onclick = () => UI.pause();
+document.addEventListener('visibilitychange', () => { if (document.hidden && Game.running) UI.pause(); });
+
+// Pixel fist for the punch button
+$('P').textContent = '';
+$('P').style.background = '#0007 url(' + makeSprite(['......................', '........kkk.kkk.......', '....kkkkwwskwwskkkk...', '...kwwskwwskwwskwwsk..', '...kwwskssdkssdkwwsk..', '...kssdkssdkssdkssdk..', '...kssdkssdkssdkssdk..', '...kssdkssdkssdkssdk..', '...kkkdkkkdkssdkssdk..', '..ksssdsssdsksdkssdk..', '.ksssssssssssksksssk..', '.kssssssskkkkkkkkksk..', '.kssssssksssssswwwk...', '.kssssskssssssswwwsk..', '.ksssssksssssssssssk..', '..ddddddddddddddddd...', '...kkkkkkkkkkkkkkk....', '......................', '......................'], { k: '#7a2d10' }).toDataURL() + ') center / 52px no-repeat';
+$('P').style.imageRendering = 'pixelated';
+
+// Start
+addEventListener('resize', resize);
+resize();
+Save.load();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.max(0, Math.min(.033, (now - last) / 1000));
+  last = now;
+  if (Game.running) Game.update(dt);
+  Game.draw(now / 1000);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+UI.loading(UI.menu);
+</script>
+</body>
+</html>
