@@ -41,6 +41,30 @@ p{font-size:10px;line-height:2}
 h1{font-size:18px}h1 br{display:none}
 .menu{padding:7px 8px}
 }
+input{width:100%;max-width:320px;padding:11px;border:3px solid #fff;background:#140c1c;color:#fff;font:11px 'Press Start 2P',monospace;user-select:text;-webkit-user-select:text;flex-shrink:0}
+#genders{display:flex;gap:14px;flex-shrink:0}
+.pick{width:96px;padding:6px;border:3px solid #666;background:#3b2d5c;color:#fff;font:8px 'Press Start 2P',monospace}
+.pick.on{border-color:#ffd23f}
+.pick canvas{width:48px;height:51px;display:block;margin:0 auto 6px}
+#me{position:fixed;left:12px;top:12px;width:52px;height:52px;padding:7px;border:3px solid #fff;background:#3b2d5c;box-shadow:4px 4px #000}
+#me canvas{width:100%;height:100%;image-rendering:pixelated}
+#panel{width:100%;max-width:320px;padding:12px;border:4px solid #ffd23f;background:#2a1f45;box-shadow:5px 5px #000;display:flex;flex-direction:column;align-items:center;gap:9px;flex-shrink:0}
+#who{display:flex;gap:12px;align-items:center;width:100%;text-align:left}
+#face{background:#9fd96b;border:3px solid #fff;padding:4px;flex-shrink:0}
+#face canvas{display:block;width:48px;height:51px}
+#who b,#who span,#who i{display:block;font-size:9px;line-height:2;font-style:normal;overflow-wrap:anywhere}
+#who span{color:#b9a8e8}#who i{color:#ffd23f}
+#panel .bar{width:100%;height:14px}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+#stats div{background:#140c1c;padding:7px 4px}
+#stats span{display:block;font-size:7px;color:#b9a8e8;margin-bottom:5px}
+#stats b{font-size:11px;color:#ffd23f}
+@media (max-height:480px){
+#panel{max-width:440px;padding:8px;gap:5px}
+#panel h2{font-size:12px}#panel p{line-height:1.4}
+#face canvas{width:32px;height:34px}
+#stats{grid-template-columns:repeat(4,1fr)}
+}
 </style>
 </head>
 <body>
@@ -53,11 +77,12 @@ h1{font-size:18px}h1 br{display:none}
   <button id="pause" aria-label="Pause">II</button>
 </div>
 <div id="screen"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 // Player progress, kept in the browser
 const Save = {
   key: 'lightning-alley-v1',
-  data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true, stars: [] },
+  data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true, stars: [], gender: 'boy', username: '', name: '' },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
   },
@@ -98,7 +123,7 @@ const Sfx = {
 <script>
 // All pixel art is drawn from text. Each letter is one pixel color.
 const PAL = { k: '#1a1020', w: '#ffffff', s: '#f2b880', d: '#c9825a', y: '#ffd23f', r: '#e43b44',
-  g: '#63c74d', G: '#2f7d46', b: '#3d8bfd', B: '#2456a8', m: '#9aa5b8', M: '#5a6478', p: '#a45ee5', P: '#6b2fa0', n: '#3a3344', h: '#8a5232', H: '#56301f' };
+  g: '#63c74d', G: '#2f7d46', b: '#3d8bfd', B: '#2456a8', m: '#9aa5b8', M: '#5a6478', p: '#a45ee5', P: '#6b2fa0', n: '#3a3344', h: '#8a5232', H: '#56301f', v: '#8b6ff0', V: '#5a43b8' };
 
 const HEAD = [
   '......kk........',
@@ -133,6 +158,22 @@ const KNIGHT = {
   run2: ['.rrrkMmmmmmkkk..', 'rrrrkmmwmmkwwwk.', 'rrr.krrrrrkwmmk.', 'rr..kmmmmmkmmmk.', '....kMMMMMMkmk..', '.....kmmmmk.....', '......kMMMk.....', '......kkkkkk....'],
   punch: ['rrrrkMmmmmmk....', 'rrrrkmmwmmmmmmww', '.rrrkrrrrrmmmmmm', '..r.kmmmmmk.....', '....kMMMMMMk....', '...kmmk..kmmk...', '..kMMk....kMMk..', '..kkkk....kkkk..']
 };
+const GIRL_HEAD = [
+  '................',
+  '......kkkkk.....',
+  '....kkvvvvvkk...',
+  '...kvvvvvvvvvk..',
+  '.kyyvvvvvvvvk...',
+  'kvVvvvsvvsvvsk..',
+  'kvVkvsssksskk...',
+  'kvVkkdssksskk...',
+  '.kVk.kdsssssk...'];
+const GIRL = {
+  idle: ['.kk.kccwccck....', '...kccccwccck...', '...kscccwcccsk..', '...kcccccccck...', '...kCCCCCCCCk...', '....kssk.kssk...', '....kwwk.kwwk...', '...kkkkk.kkkkk..'],
+  run1: ['.kk.kccwccck....', '..kkscccwccck...', '..ksccccwcccsk..', '....kcccccckk...', '...kCCCCCCCCk...', '...kssk..kssk...', '..kwwk.....kwwk.', '..kkk......kkkk.'],
+  run2: ['.kk.kccwccck....', '....kcccwccsk...', '...kccccsccck...', '....kcccccck....', '...kCCCCCCCCk...', '.....kssssk.....', '......kwwwk.....', '......kkkkkk....'],
+  punch: ['.kk.kccwccck....', '...kccccwcccccss', '...kscccccwccsss', '...kcccccccck...', '...kCCCCCCCCk...', '...kssk..kssk...', '..kwwk....kwwk..', '..kkkk....kkkk..']
+};
 const SKINS = {
   blue: { name: 'Adventurer', c: '#3d6fc4', C: '#274a86', price: 0 },
   red: { name: 'Fire Red', c: '#e43b44', C: '#8f1f33', price: 150 },
@@ -160,8 +201,11 @@ function makeSprite(rows, extra) {
 const Sprites = {};
 function buildSprite(name) { Sprites[name] = makeSprite(ART[name]); }
 function buildHero(skin) {
-  const { head = HEAD, body = HERO } = SKINS[skin];
-  for (const pose in body) Sprites[skin + '_' + pose] = makeSprite(head.concat(body[pose]), SKINS[skin]);
+  for (const gender of ['boy', 'girl']) {
+    const girl = gender === 'girl';
+    const { head = girl ? GIRL_HEAD : HEAD, body = girl ? GIRL : HERO } = SKINS[skin];
+    for (const pose in body) Sprites[gender + '_' + skin + '_' + pose] = makeSprite(head.concat(body[pose]), SKINS[skin]);
+  }
 }
 </script>
 <script>
@@ -218,10 +262,22 @@ function makeEnemy(type, x, hp) {
   return { type, x, y: t.fly ? GY - 45 : GY - t.h, w: t.w, h: t.h, vx: 0, vy: 0, hp: hp || t.hp, max: hp || t.hp, hit: 0, seed: x, jump: 2 };
 }
 
-Game.start = function (mode, index) {
+// The local player's settings, also sent to the host in multiplayer
+function myInfo() {
+  const d = Save.data;
+  return { name: d.username || 'player', gender: d.gender, skin: d.skin, hp: d.hp, power: d.power, speed: d.speed };
+}
+
+Game.start = function (mode, index, roster, me) {
   this.mode = mode; this.index = index; this.room = 0; this.earned = 0; this.time = 0;
-  this.maxHp = 4 + Save.data.hp;
-  this.p = { x: 30, y: GY - 16, w: 10, h: 16, vx: 0, vy: 0, dir: 1, hp: this.maxHp, atk: 0, cool: 0, inv: 0, jumps: 0, ground: false, safe: 30 };
+  this.me = me || 0;
+  this.online = !!roster;
+  this.players = (roster || [myInfo()]).map((info, i) => {
+    const maxHp = 4 + info.hp;
+    return { info, keys: i === this.me ? keys : { L: 0, R: 0, J: 0, P: 0 }, maxHp, hp: maxHp, x: 30, y: GY - 16, w: 10, h: 16,
+      vx: 0, vy: 0, dir: 1, atk: 0, cool: 0, inv: 0, jumps: 0, ground: false, safe: 30, dead: 0 };
+  });
+  this.p = this.players[this.me];
   this.loadArea();
   this.running = true;
 };
@@ -237,6 +293,8 @@ Game.loadArea = function () {
     this.level = { theme: d.theme, len: 520, pits: [], plats: [[90, 122, 70], [220, 88, 80], [360, 122, 70]] };
     this.enemies = d.rooms[this.room].map((t, i, a) => makeEnemy(t, 200 + i * (240 / a.length)));
   }
+  const extra = 1 + .35 * (this.players.length - 1);
+  for (const e of this.enemies) e.hp = e.max = Math.round(e.max * extra);
   const L = this.level;
   this.solids = [];
   let start = 0;
@@ -249,7 +307,7 @@ Game.loadArea = function () {
     for (const [x, w] of L.pits) this.coins.push({ x: x + w / 2, y: GY - 50 });
   }
   this.parts = []; this.cam = 0; this.shake = 0;
-  Object.assign(this.p, { x: 30, y: GY - 16, vy: 0, safe: 30, inv: 1 });
+  this.players.forEach((p, i) => Object.assign(p, { x: 30 + i * 6, y: GY - 16, vy: 0, safe: 30, inv: 1 }));
 };
 
 Game.body = function (o, dt) {
@@ -261,7 +319,7 @@ Game.body = function (o, dt) {
   for (const s of this.solids) {
     if (o.vy >= 0 && o.x + o.w > s.x && o.x < s.x + s.w && bottom <= s.y + 1 && o.y + o.h >= s.y) {
       o.y = s.y - o.h; o.vy = 0; o.ground = true;
-      if (o === this.p && s.ground && o.x > s.x + 15 && o.x < s.x + s.w - 40) o.safe = o.x;
+      if (o.keys && s.ground && o.x > s.x + 15 && o.x < s.x + s.w - 40) o.safe = o.x;
     }
   }
 };
@@ -272,50 +330,63 @@ Game.burst = function (x, y, color, n) {
   for (let i = 0; i < n; i++) this.parts.push({ x, y, vx: (Math.random() - .5) * 140, vy: -Math.random() * 130, t: .45, color });
 };
 
-Game.hurt = function (fromX) {
-  const p = this.p;
-  if (p.inv > 0) return;
+Game.hurt = function (p, fromX) {
+  if (p.inv > 0 || p.dead > 0) return;
   p.hp--; p.inv = 1.3; p.vy = -150; p.x = Math.max(0, p.x + (p.x < fromX ? -16 : 16)); this.shake = .2;
-  Sfx.play('hurt');
-  if (p.hp <= 0) this.finish(false);
+  if (p === this.p) Sfx.play('hurt');
+  if (p.hp > 0) return;
+  if (this.online) p.dead = 3; // comes back after 3 seconds
+  else this.finish(false);
 };
 
 Game.finish = function (won) {
   this.running = false;
   let bonus = 0;
+  if (won) bonus = this.mode === 'stage' ? 50 * (this.index + 1) : DUNGEONS[this.index].reward;
+  if (this.online) Net.sendEnd(won, this.earned + bonus);
+  this.reward(won, this.earned + bonus);
+};
+
+Game.reward = function (won, coins) {
+  this.running = false;
   if (won) {
     Sfx.play('win');
     if (this.mode === 'stage') {
-      bonus = 50 * (this.index + 1);
-      const ratio = this.p.hp / this.maxHp, stars = ratio >= 1 ? 3 : ratio >= .5 ? 2 : 1;
-      Save.data.stars[this.index] = Math.max(Save.data.stars[this.index] || 0, stars);
       Save.data.stage = Math.max(Save.data.stage, this.index + 1);
-    } else {
-      bonus = DUNGEONS[this.index].reward;
-      if (!Save.data.dungeons.includes(this.index)) Save.data.dungeons.push(this.index);
-    }
+      const ratio = this.p.hp / this.p.maxHp, stars = ratio >= 1 ? 3 : ratio >= .5 ? 2 : 1;
+      Save.data.stars[this.index] = Math.max(Save.data.stars[this.index] || 0, stars);
+    } else if (!Save.data.dungeons.includes(this.index)) Save.data.dungeons.push(this.index);
   }
-  Save.data.coins += this.earned + bonus;
+  Save.data.coins += coins;
   Save.store();
-  UI.result(won, this.earned + bonus);
+  UI.result(won, coins);
 };
 
-Game.update = function (dt) {
-  const p = this.p, L = this.level;
-  this.time += dt;
-  p.vx = (keys.R - keys.L) * (85 + Save.data.speed * 12);
-  if (p.vx) p.dir = Math.sign(p.vx);
-  if (keys.J === 1) {
-    keys.J = 2;
-    if (p.ground || p.jumps < 1) { if (!p.ground) p.jumps++; p.vy = -245; Sfx.play('jump'); }
+Game.follow = function () {
+  this.cam = Math.max(0, Math.min(this.p.x - VW * .4, this.level.len - VW));
+};
+
+Game.movePlayer = function (p, dt) {
+  if (p.dead > 0) {
+    p.dead -= dt;
+    if (p.dead <= 0) Object.assign(p, { dead: 0, hp: p.maxHp, x: p.safe, y: 40, vy: 0, inv: 2 });
+    return;
   }
-  if (keys.P === 1) {
-    keys.P = 2;
+  const k = p.keys;
+  p.vx = (k.R - k.L) * (85 + p.info.speed * 12);
+  if (p.vx) p.dir = Math.sign(p.vx);
+  if (k.J === 1) {
+    k.J = 2;
+    if (p.ground || p.jumps < 1) { if (!p.ground) p.jumps++; p.vy = -245; if (p === this.p) Sfx.play('jump'); }
+  }
+  if (k.P === 1) {
+    k.P = 2;
     if (p.cool <= 0) {
-      p.atk = .15; p.cool = .28; Sfx.play('punch');
+      p.atk = .15; p.cool = .28;
+      if (p === this.p) Sfx.play('punch');
       const box = { x: p.dir > 0 ? p.x + p.w - 2 : p.x - 16, y: p.y, w: 18, h: p.h };
       for (const e of this.enemies) if (overlap(box, e)) {
-        e.hp -= 1 + Save.data.power;
+        e.hp -= 1 + p.info.power;
         e.hit = .25; e.vx = p.dir * (e.type === 'boss' ? 30 : 120); e.vy = e.type === 'boss' ? e.vy : -90;
         this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffd23f', 6); this.shake = .08;
       }
@@ -323,17 +394,30 @@ Game.update = function (dt) {
   }
   this.body(p, dt);
   if (p.ground) p.jumps = 0;
-  p.atk -= dt; p.cool -= dt; p.inv -= dt; this.shake -= dt;
-  if (p.y > VH + 30) { p.x = p.safe; p.y = 40; p.vy = 0; p.inv = 0; this.hurt(p.x); if (!this.running) return; }
+  p.atk -= dt; p.cool -= dt; p.inv -= dt;
+  if (p.y > VH + 30) { p.x = p.safe; p.y = 40; p.vy = 0; p.inv = 0; this.hurt(p, p.x); }
+};
+
+Game.update = function (dt) {
+  const L = this.level;
+  this.time += dt;
+  this.shake -= dt;
+  for (const p of this.players) { this.movePlayer(p, dt); if (!this.running) return; }
+  const alive = this.players.filter(p => p.dead <= 0);
 
   for (const e of this.enemies) {
-    const t = TYPES[e.type], dx = p.x - e.x, near = Math.abs(dx) < 200;
+    const t = TYPES[e.type];
+    // Chase the closest player
+    let target = null;
+    for (const p of alive) if (!target || Math.abs(p.x - e.x) < Math.abs(target.x - e.x)) target = p;
+    const dx = target ? target.x - e.x : 0, near = !!target && Math.abs(dx) < 200;
+    e.look = dx;
     e.hit -= dt;
     if (e.hit <= 0) e.vx = near ? Math.sign(dx) * t.speed : Math.sin(this.time + e.seed) * 15;
     if (t.fly) {
-      const target = near ? p.y + 2 : GY - 45 + Math.sin(this.time * 3 + e.seed) * 8;
+      const goal = near ? target.y + 2 : GY - 45 + Math.sin(this.time * 3 + e.seed) * 8;
       e.x += e.vx * dt;
-      e.y += Math.sign(target - e.y) * Math.min(Math.abs(target - e.y), 30 * dt);
+      e.y += Math.sign(goal - e.y) * Math.min(Math.abs(goal - e.y), 30 * dt);
     } else {
       if (e.type === 'boss') {
         e.jump -= dt;
@@ -345,9 +429,10 @@ Game.update = function (dt) {
       }
       this.body(e, dt);
     }
-    if (e.hp > 0 && e.hit <= 0 && overlap(p, e)) {
+    for (const p of alive) {
+      if (e.hp <= 0 || e.hit > 0 || !overlap(p, e)) continue;
       if (e.type !== 'boss' && p.vy > 60 && p.y + p.h < e.y + e.h * .7) { e.hp = 0; p.vy = -200; }
-      else { this.hurt(e.x); if (!this.running) return; }
+      else { this.hurt(p, e.x); if (!this.running) return; }
     }
   }
   this.enemies = this.enemies.filter(e => {
@@ -358,22 +443,22 @@ Game.update = function (dt) {
     return false;
   });
   this.coins = this.coins.filter(c => {
-    if (!overlap(p, { x: c.x - 4, y: c.y - 4, w: 8, h: 8 })) return true;
+    if (!alive.some(p => overlap(p, { x: c.x - 4, y: c.y - 4, w: 8, h: 8 }))) return true;
     this.earned += 5; Sfx.play('coin');
     return false;
   });
   for (const q of this.parts) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 400 * dt; }
   this.parts = this.parts.filter(q => q.t > 0);
-  this.cam = Math.max(0, Math.min(p.x - VW * .4, L.len - VW));
+  this.follow();
 
   // Goal: flag in stages, open door in dungeons
-  if (p.x > L.len - 40) {
+  if (this.players.some(p => p.dead <= 0 && p.x > L.len - 40)) {
     if (this.mode === 'stage') {
       if (!this.enemies.some(e => e.type === 'boss')) this.finish(true);
     } else if (!this.enemies.length) {
       this.room++;
       if (this.room >= DUNGEONS[this.index].rooms.length) this.finish(true);
-      else { p.hp = Math.min(this.maxHp, p.hp + 1); this.loadArea(); }
+      else { for (const p of this.players) p.hp = Math.min(p.maxHp, p.hp + 1); this.loadArea(); }
     }
   }
 };
@@ -472,28 +557,172 @@ Game.draw = function (time) {
   }
   for (const e of this.enemies) {
     const img = Sprites[e.type], s = e.type === 'boss' ? 2 : 1;
-    if (!(e.hit > 0 && Math.floor(time * 30) % 2)) sprite(img, e.x + (e.w - img.width * s) / 2, e.y + e.h - img.height * s, this.p.x > e.x, s);
+    if (!(e.hit > 0 && Math.floor(time * 30) % 2)) sprite(img, e.x + (e.w - img.width * s) / 2, e.y + e.h - img.height * s, e.look > 0, s);
     if (e.hp < e.max) { rect(e.x, e.y - 6, e.w, 3, '#000'); rect(e.x, e.y - 6, Math.ceil(e.w * Math.max(0, e.hp) / e.max), 3, '#e43b44'); }
   }
-  const p = this.p;
-  if (!(p.inv > 0 && Math.floor(time * 14) % 2)) {
+  for (const p of this.players) {
+    if (p.dead > 0 || (p.inv > 0 && Math.floor(time * 14) % 2)) continue;
     const pose = p.atk > 0 ? 'punch' : !p.ground ? 'run1' : p.vx ? (Math.floor(time * 9) % 2 ? 'run1' : 'run2') : 'idle';
-    sprite(Sprites[Save.data.skin + '_' + pose], p.x - 3, p.y + p.h - 17, p.dir < 0);
+    sprite(Sprites[p.info.gender + '_' + p.info.skin + '_' + pose], p.x - 3, p.y + p.h - 17, p.dir < 0);
+    if (this.online) text(p.info.name, p.x + 5, p.y - 5, p === this.p ? '#ffd23f' : '#fff', 'center');
   }
+  const p = this.p;
   for (const q of this.parts) rect(q.x, q.y, 2, 2, q.color);
 
   g.setTransform(1, 0, 0, 1, 0, 0);
   rect(4, 4, 24, 24, '#1a1020');
   rect(6, 6, 20, 20, '#9fd96b');
-  g.drawImage(Sprites[Save.data.skin + '_idle'], 2, 0, 12, 10, 6, 6, 20, 17);
-  const ratio = Math.max(0, p.hp) / this.maxHp;
+  g.drawImage(Sprites[p.info.gender + '_' + p.info.skin + '_idle'], 2, 0, 12, 10, 6, 6, 20, 17);
+  const ratio = Math.max(0, p.hp) / p.maxHp;
   rect(28, 9, 74, 11, '#1a1020');
   rect(30, 11, 70, 7, '#4a2a30');
   rect(30, 11, Math.round(70 * ratio), 7, ratio > .5 ? '#63c74d' : ratio > .25 ? '#ffd23f' : '#e43b44');
   rect(30, 11, Math.round(70 * ratio), 2, '#ffffff66');
   text('COINS ' + this.earned, VW - 6, 14, '#ffd23f', 'right');
   text(this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length, 6, 40, '#fff');
+  if (p.dead > 0) text('RESPAWNING...', VW / 2, 60, '#fff', 'center');
   if (this.mode === 'dungeon' && !this.enemies.length) text('GO TO THE DOOR >', VW / 2, 45, '#ffd23f', 'center');
+};
+</script>
+<script>
+// Multiplayer over PeerJS. The host runs the game; friends send their buttons.
+const Net = {
+  prefix: 'alleyspark-lightning-',
+  role: null, peer: null, finder: null, conns: [], host: null, code: '', max: 4, members: [], mode: 'stage', index: 0, clock: 0, last: '',
+
+  ready() { return typeof Peer !== 'undefined'; },
+
+  leave() {
+    for (const p of [this.peer, this.finder]) if (p) p.destroy();
+    Object.assign(this, { role: null, peer: null, finder: null, conns: [], host: null, members: [], last: '' });
+    Game.online = false;
+  },
+
+  // Accept only known values from other players
+  clean(info) {
+    const level = n => Math.max(0, Math.min(3, n | 0));
+    return {
+      name: String(info.name || 'player').replace(/[^A-Za-z0-9_]/g, '').slice(0, 14) || 'player',
+      gender: info.gender === 'girl' ? 'girl' : 'boy',
+      skin: Object.prototype.hasOwnProperty.call(SKINS, info.skin) ? info.skin : 'blue',
+      hp: level(info.hp), power: level(info.power), speed: level(info.speed)
+    };
+  },
+
+  create(max, mode, index) {
+    this.leave();
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 4; i++) code += letters[Math.floor(Math.random() * letters.length)];
+    Object.assign(this, { role: 'host', code, max, mode, index, members: [myInfo()] });
+    this.peer = new Peer(this.prefix + 'r-' + code);
+    this.peer.on('open', () => UI.lobby());
+    this.peer.on('error', () => this.fail('Cannot create a room. Check your internet.'));
+    this.peer.on('connection', c => this.accept(c));
+    // Lets friends find this room by username
+    this.finder = new Peer(this.prefix + 'u-' + Save.data.username.toLowerCase());
+    this.finder.on('error', () => {});
+    this.finder.on('connection', c => c.on('open', () => c.send({ t: 'room', code: this.code, max: this.max, names: this.members.map(m => m.name) })));
+  },
+
+  accept(c) {
+    c.on('data', d => {
+      if (this.role !== 'host' || !d) return;
+      if (d.t === 'hello' && !this.conns.includes(c)) {
+        if (this.members.length >= this.max || Game.online) { c.send({ t: 'full' }); return; }
+        this.conns.push(c);
+        this.members.push(this.clean(d.info || {}));
+        this.sendLobby();
+      } else if (d.t === 'keys' && Game.online) {
+        const player = Game.players[this.conns.indexOf(c) + 1];
+        if (!player) return;
+        for (const k of ['L', 'R', 'J', 'P']) {
+          if (!d[k]) player.keys[k] = 0;
+          else if (!player.keys[k]) player.keys[k] = 1;
+        }
+      }
+    });
+    c.on('close', () => this.drop(c));
+  },
+
+  drop(c) {
+    const i = this.conns.indexOf(c);
+    if (i < 0) return;
+    this.conns.splice(i, 1);
+    this.members.splice(i + 1, 1);
+    if (Game.online) {
+      Game.players.splice(i + 1, 1);
+      this.conns.forEach((conn, n) => conn.send({ t: 'left', players: Game.players.map(p => p.info), you: n + 1 }));
+    } else this.sendLobby();
+  },
+
+  sendLobby() {
+    const names = this.members.map(m => m.name);
+    for (const c of this.conns) c.send({ t: 'lobby', names, max: this.max, code: this.code });
+    UI.lobby();
+  },
+
+  start() {
+    this.conns.forEach((c, i) => c.send({ t: 'start', mode: this.mode, index: this.index, players: this.members, you: i + 1 }));
+    UI.hide();
+    Game.start(this.mode, this.index, this.members.slice(), 0);
+  },
+
+  join(code) {
+    this.leave();
+    this.role = 'client';
+    this.code = code.toUpperCase();
+    this.peer = new Peer();
+    this.peer.on('error', () => this.fail('Room not found. Check the code and your internet.'));
+    this.peer.on('open', () => {
+      this.host = this.peer.connect(this.prefix + 'r-' + this.code, { reliable: true });
+      this.host.on('open', () => this.host.send({ t: 'hello', info: myInfo() }));
+      this.host.on('data', d => this.receive(d));
+      this.host.on('close', () => { if (this.role === 'client') this.fail('The host left the room.'); });
+    });
+  },
+
+  receive(d) {
+    if (d.t === 'full') this.fail('That room is full or already playing.');
+    else if (d.t === 'lobby') { this.max = d.max; this.members = d.names.map(name => ({ name })); UI.lobby(); }
+    else if (d.t === 'start') { UI.hide(); this.last = ''; Game.start(d.mode, d.index, d.players.map(p => this.clean(p)), d.you); }
+    else if (d.t === 'left' && Game.online) {
+      Game.players = d.players.map((info, i) => Object.assign(Game.players.find(p => p.info.name === info.name) || Game.players[i], { info }));
+      Game.me = d.you; Game.p = Game.players[d.you];
+    } else if (d.t === 'state' && Game.online) {
+      if (d.room !== Game.room) { Game.room = d.room; Game.loadArea(); }
+      d.players.forEach((state, i) => Game.players[i] && Object.assign(Game.players[i], state));
+      Object.assign(Game, { enemies: d.enemies, coins: d.coins, earned: d.earned, time: d.time });
+      Game.follow();
+    } else if (d.t === 'end' && Game.online) Game.reward(d.won, d.coins);
+  },
+
+  // Called every frame while playing
+  tick(dt) {
+    if (this.role === 'client') {
+      const now = [keys.L, keys.R, keys.J, keys.P].map(v => v ? 1 : 0).join('');
+      if (now !== this.last && this.host && this.host.open) {
+        this.last = now;
+        this.host.send({ t: 'keys', L: +now[0], R: +now[1], J: +now[2], P: +now[3] });
+      }
+      return;
+    }
+    Game.update(dt);
+    this.clock += dt;
+    if (!Game.running || this.clock < .05) return;
+    this.clock = 0;
+    const players = Game.players.map(({ x, y, vx, dir, atk, inv, ground, hp, dead }) => ({ x, y, vx, dir, atk, inv, ground, hp, dead }));
+    for (const c of this.conns) c.send({ t: 'state', room: Game.room, players, enemies: Game.enemies, coins: Game.coins, earned: Game.earned, time: Game.time });
+  },
+
+  sendEnd(won, coins) {
+    for (const c of this.conns) c.send({ t: 'end', won, coins });
+  },
+
+  fail(message) {
+    this.leave();
+    UI.show('<h2>MULTIPLAYER</h2><p>' + message + '</p>', [['BACK', UI.multiplayer, 'gold']]);
+  }
 };
 </script>
 <script>
@@ -522,26 +751,138 @@ const UI = {
     $('pad').classList.remove('hidden');
   },
   loading(done) {
-    this.show('<h2>LOADING...</h2><div class="bar"><i id="fill"></i></div><p id="tip">Tip: Jump on small enemies to stomp them!</p>');
+    this.show('<h2>ALLEYSPARK GAMES ✨</h2><p>presents</p><p>LOADING...</p><div class="bar"><i id="fill"></i></div><p id="tip">Tip: Jump on small enemies to stomp them!</p>');
     const jobs = Object.keys(ART).map(n => () => buildSprite(n)).concat(Object.keys(SKINS).map(n => () => buildHero(n)));
     let i = 0;
     const step = () => {
       jobs[i++]();
       $('fill').style.width = (i / jobs.length * 100) + '%';
       if (i < jobs.length) setTimeout(step, 180);
-      else setTimeout(done, 400);
+      else setTimeout(Save.data.username ? done : UI.profile, 400);
     };
     step();
   },
+  profile() {
+    Game.level = null;
+    let gender = Save.data.gender;
+    UI.show('<h2>YOUR PROFILE</h2><p>Choose your hero</p><div id="genders"></div>' +
+      '<input id="user" maxlength="14" placeholder="Username" autocomplete="off">' +
+      '<input id="nick" maxlength="18" placeholder="Name" autocomplete="off"><p id="err"></p>', [['SAVE', () => {
+        const user = $('user').value.trim().replace(/[^A-Za-z0-9_]/g, ''), nick = $('nick').value.trim();
+        if (user.length < 3 || !nick) { $('err').textContent = 'Username: 3+ letters or numbers. Name: required.'; return; }
+        Object.assign(Save.data, { gender, username: user, name: nick });
+        Save.store();
+        Object.keys(SKINS).forEach(buildHero);
+        UI.menu();
+      }, 'gold']]);
+    $('user').value = Save.data.username;
+    $('nick').value = Save.data.name;
+    ['boy', 'girl'].forEach(id => {
+      const b = document.createElement('button');
+      b.className = 'pick' + (id === gender ? ' on' : '');
+      const rows = (id === 'girl' ? GIRL_HEAD.concat(GIRL.idle) : HEAD.concat(HERO.idle));
+      b.appendChild(makeSprite(rows, SKINS.blue));
+      b.appendChild(document.createTextNode(id === 'girl' ? 'FEMALE' : 'MALE'));
+      b.onclick = () => {
+        gender = id;
+        [...$('genders').children].forEach(c => c.classList.toggle('on', c === b));
+      };
+      $('genders').appendChild(b);
+    });
+  },
+  card() {
+    const icon = document.createElement('button');
+    icon.id = 'me';
+    icon.setAttribute('aria-label', 'Profile');
+    icon.appendChild(makeSprite(['....kkkk....', '...kwwwwk...', '..kwwwwwwk..', '..kwwwwwwk..', '..kwwwwwwk..', '...kwwwwk...', '....kkkk....', '..kkwwwwkk..', '.kwwwwwwwwk.', 'kwwwwwwwwwwk', 'kwwwwwwwwwwk', 'kkkkkkkkkkkk']));
+    icon.onclick = () => { Sfx.unlock(); Sfx.play('coin'); UI.profileCard(); };
+    $('screen').appendChild(icon);
+  },
+  profileCard() {
+    const d = Save.data, stars = d.stars.reduce((sum, n) => sum + (n || 0), 0);
+    const ranks = [['Rookie', 0], ['Brawler', 3], ['Champion', 6], ['Legend', 9]];
+    const level = ranks.filter(r => stars >= r[1]).length - 1, next = ranks[level + 1];
+    UI.show('<div id="panel"><h2>PLAYER PROFILE</h2><div id="who"><div id="face"></div><div><b id="pname"></b><span id="puser"></span><i>' +
+      ranks[level][0] + '</i></div></div><div class="bar"><i style="width:' + (stars / 9 * 100) + '%"></i></div><p>' +
+      (next ? (next[1] - stars) + ' ★ to ' + next[0] : 'Top rank reached!') + '</p><div id="stats">' +
+      [['COINS', d.coins], ['STARS', stars + '/9'], ['DUNGEONS', d.dungeons.length + '/' + DUNGEONS.length], ['OUTFITS', d.skins.length + '/' + Object.keys(SKINS).length]]
+        .map(([label, value]) => '<div><span>' + label + '</span><b>' + value + '</b></div>').join('') +
+      '</div></div>', [['EDIT PROFILE', UI.profile, 'gold'], ['CLOSE', UI.menu]]);
+    $('pname').textContent = d.name;
+    $('puser').textContent = '@' + d.username;
+    $('face').appendChild(makeSprite((d.gender === 'girl' ? GIRL_HEAD.concat(GIRL.idle) : HEAD.concat(HERO.idle)), SKINS[d.skin]));
+    if (d.skin === 'knight') $('face').replaceChildren(makeSprite(KNIGHT_HEAD.concat(KNIGHT.idle)));
+  },
   menu() {
     Game.level = null;
-    UI.show('<h1>LIGHTNING <br>ALLEY</h1><p>Coins: ' + Save.data.coins + '</p>', [
-      ['PLAY STAGES', UI.stages, 'gold'],
-      ['DUNGEONS', UI.dungeons],
+    UI.show('<h1>LIGHTNING <br>ALLEY</h1>', [
+      ['SINGLE PLAYER', UI.single, 'gold'],
+      ['MULTIPLAYER', UI.multiplayer],
       ['SHOP', UI.shop],
       ['HOW TO PLAY', UI.help],
       ['SOUND: ' + (Save.data.sound ? 'ON' : 'OFF'), () => { Save.data.sound = !Save.data.sound; Save.store(); UI.menu(); }]
     ]);
+    $('screen').insertAdjacentHTML('beforeend', '<p>© AlleySpark Games ✨</p>');
+    UI.card();
+  },
+  single() {
+    UI.show('<h2>SINGLE PLAYER</h2>', [['STAGES', UI.stages, 'gold'], ['DUNGEONS', UI.dungeons], ['BACK', UI.menu]]);
+  },
+  multiplayer() {
+    Net.leave();
+    Game.level = null;
+    if (!Net.ready()) { UI.show('<h2>MULTIPLAYER</h2><p>Internet is needed. Connect, then reopen the game.</p>', [['BACK', UI.menu]]); return; }
+    UI.show('<h2>MULTIPLAYER</h2>', [['CREATE ROOM', UI.createRoom, 'gold'], ['JOIN ROOM', UI.joinRoom], ['BACK', UI.menu]]);
+  },
+  createRoom(max = 4, level = 0) {
+    const levels = STAGES.map((s, i) => ['stage', i, s.name]).concat(DUNGEONS.map((d, i) => ['dungeon', i, d.name]));
+    const [mode, index, name] = levels[level];
+    UI.show('<h2>CREATE ROOM</h2>', [
+      ['PLAYERS: ' + max, () => UI.createRoom(max === 2 ? 4 : max === 4 ? 8 : 2, level)],
+      ['MAP: ' + name, () => UI.createRoom(max, (level + 1) % levels.length)],
+      ['CREATE', () => { UI.show('<h2>CREATING ROOM...</h2>', [['CANCEL', UI.multiplayer]]); Net.create(max, mode, index); }, 'gold'],
+      ['BACK', UI.multiplayer]
+    ]);
+  },
+  lobby() {
+    UI.show('<h2>ROOM</h2><p id="count"></p><p id="list"></p>', (Net.role === 'host' ? [['START', () => Net.start(), 'gold']] : []).concat([['LEAVE', UI.multiplayer]]));
+    $('count').textContent = 'PLAYERS ' + Net.members.length + '/' + Net.max + (Net.role === 'host' ? '' : ' - waiting for host');
+    Net.members.forEach((m, i) => {
+      $('list').appendChild(document.createTextNode(m.name + (i ? '' : ' (HOST)')));
+      $('list').appendChild(document.createElement('br'));
+    });
+    $('screen').insertAdjacentHTML('beforeend', '<p>ROOM CODE</p><h1>' + Net.code.replace(/[^A-Z0-9]/g, '') + '</h1>');
+  },
+  joinRoom() {
+    const join = code => { UI.show('<h2>JOINING...</h2>', [['CANCEL', UI.multiplayer]]); Net.join(code); };
+    UI.show('<h2>JOIN ROOM</h2><input id="code" maxlength="4" placeholder="Room code" autocomplete="off">', [['JOIN', () => {
+      const code = $('code').value.trim();
+      if (code.length === 4) join(code);
+    }, 'gold']]);
+    $('screen').insertAdjacentHTML('beforeend', '<p>- or find a friend -</p><input id="friend" maxlength="14" placeholder="Friend username" autocomplete="off"><button class="menu" id="find">FIND</button><p id="found"></p><button class="menu" id="back">BACK</button>');
+    $('back').onclick = UI.multiplayer;
+    $('find').onclick = () => {
+      const name = $('friend').value.trim().replace(/[^A-Za-z0-9_]/g, '').toLowerCase(), out = $('found');
+      if (name.length < 3) return;
+      out.textContent = 'Searching...';
+      Net.leave();
+      Net.peer = new Peer();
+      const missing = () => { out.textContent = 'No open room found for that friend.'; };
+      Net.peer.on('error', missing);
+      Net.peer.on('open', () => {
+        const c = Net.peer.connect(Net.prefix + 'u-' + name);
+        c.on('data', d => {
+          if (!d || d.t !== 'room') return;
+          out.textContent = 'Playing there: ' + d.names.join(', ') + ' (' + d.names.length + '/' + d.max + ')';
+          const b = document.createElement('button');
+          b.className = 'menu gold';
+          b.textContent = 'JOIN FRIEND';
+          b.onclick = () => join(String(d.code));
+          out.appendChild(document.createElement('br'));
+          out.appendChild(b);
+        });
+      });
+    };
   },
   play(mode, i) { UI.hide(); Game.start(mode, i); },
   stages() {
@@ -587,12 +928,28 @@ const UI = {
     UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br><br>Keyboard: Arrows, Space, X<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
   },
   pause() {
+    if (Game.online) {
+      UI.show('<h2>MENU</h2><p>The game keeps going.</p>', [
+        ['RESUME', () => { UI.hide(); Game.running = true; }, 'gold'],
+        ['LEAVE ROOM', UI.multiplayer]
+      ]);
+      // The host keeps simulating behind this menu
+      Game.running = Net.role === 'host';
+      return;
+    }
     UI.show('<h2>PAUSED</h2>', [
       ['RESUME', () => { UI.hide(); Game.running = true; }, 'gold'],
       ['QUIT TO MENU', () => { Save.data.coins += Game.earned; Save.store(); UI.menu(); }]
     ]);
   },
   result(won, coins) {
+    if (Game.online) {
+      Game.online = false;
+      const host = Net.role === 'host';
+      UI.show('<h2>' + (won ? 'YOU WIN!' : 'GAME OVER') + '</h2><p>+' + coins + ' coins</p>' + (host ? '' : '<p>Wait for the host, or leave.</p>'),
+        (host ? [['BACK TO ROOM', () => Net.sendLobby(), 'gold']] : []).concat([['LEAVE ROOM', UI.multiplayer]]));
+      return;
+    }
     const mode = Game.mode, i = Game.index, next = won && mode === 'stage' && i + 1 < STAGES.length;
     const list = [[next ? 'NEXT STAGE' : 'PLAY AGAIN', () => UI.play(mode, next ? i + 1 : i), 'gold'], ['SHOP', UI.shop], ['MAIN MENU', UI.menu]];
     UI.show('<h2>' + (won ? 'YOU WIN!' : 'GAME OVER') + '</h2><p>+' + coins + ' coins</p>', list);
@@ -626,7 +983,7 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.max(0, Math.min(.033, (now - last) / 1000));
   last = now;
-  if (Game.running) Game.update(dt);
+  if (Game.running) Game.online ? Net.tick(dt) : Game.update(dt);
   Game.draw(now / 1000);
   requestAnimationFrame(loop);
 }
