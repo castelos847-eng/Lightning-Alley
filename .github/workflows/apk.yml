@@ -74,22 +74,12 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Lightning Alley"
           $BT/apksigner sign --ks key.jks --ks-pass pass:android --out ../Lightning-Alley-$VERSION.apk aligned.apk
           cd ..
-          cat > notes.md <<'X'
-          ⚡ New Update!
-          New Camera Added: Landscape mode, for a wider view of enemies and pits.
-
-          Lightning Alley is a pixel art action platformer. Run, double jump, punch and stomp your way past slimes, robots and bats.
-
-          Features
-          - 3 stages, with a boss at the end of the last one
-          - 3 dungeons with locked rooms and coin rewards
-          - Shop with heart, punch power and speed upgrades
-          - 4 hero outfits
-          - Loading screen, main menu and pause
-          - Retro sound effects and touch controls
-
-          How to Install
-          Download the APK below and open it. If you have an older version, uninstall it first (this resets your progress).
-          X
+          {
+            echo "What's New:"
+            git log -1 --pretty=%B
+            echo
+            echo "Lightning Alley is a pixel art action platformer with stages, dungeons and a shop."
+            echo "Uninstall the old version before installing (this resets your progress)."
+          } > notes.md
           gh release create v$VERSION Lightning-Alley-$VERSION.apk --target $GITHUB_SHA \
             --title "Lightning Alley $VERSION" --notes-file notes.md
