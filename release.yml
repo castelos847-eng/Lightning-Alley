@@ -1,0 +1,69 @@
+name: Build Lightning Alley APK
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'index.html'
+      - 'MainActivity.java'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare Android project
+        run: |
+          mkdir -p app/src/main/java/com/lightning/alley app/src/main/assets
+          cp MainActivity.java app/src/main/java/com/lightning/alley/
+          cp index.html app/src/main/assets/
+          cat > settings.gradle <<'END'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'LightningAlley'
+          include ':app'
+          END
+          cat > app/build.gradle <<'END'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'com.lightning.alley'
+            compileSdk 35
+            defaultConfig {
+              applicationId 'com.lightning.alley'
+              minSdk 26
+              targetSdk 28
+              versionCode 1121
+              versionName '1.1.21'
+            }
+          }
+          END
+          cat > app/src/main/AndroidManifest.xml <<'END'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <application android:label="Lightning Alley" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          END
+      - name: Build APK
+        run: gradle :app:assembleDebug
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Lightning-Alley-1.1.21.apk
+          tag="v1.1.21-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" Lightning-Alley-1.1.21.apk index.html --target "$GITHUB_SHA" --title "Lightning Alley $tag" --notes "Offline local multiplayer test build. Same Wi-Fi or hotspot required."
