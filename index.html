@@ -666,7 +666,7 @@ const Net = {
   prefix: 'alleyspark-lightning-',
   role: null, peer: null, finder: null, conns: [], host: null, code: '', max: 4, members: [], mode: 'stage', index: 0, clock: 0, last: '',
 
-  ready() { return typeof Peer !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:'); },
+  ready() { return typeof LanBridge !== 'undefined'; },
 
   leave() {
     for (const p of [this.peer, this.finder]) if (p) p.destroy();
@@ -689,7 +689,10 @@ const Net = {
     this.leave();
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let code = '';
-    for (let i = 0; i < 4; i++) code += letters[Math.floor(Math.random() * letters.length)];
+    const ip = LanBridge.host();
+    if (!ip) { this.fail('Connect to Wi-Fi or enable hotspot first.'); return; }
+    code = ip;
+    for (let i = 0; i < 4; i++) code += '0123456789ABCDEF'[Math.floor(Math.random() * 16)];
     Object.assign(this, { role: 'host', code, max, mode, index, members: [myInfo()] });
     this.peer = new Peer(this.prefix + 'r-' + code);
     this.peer.on('open', () => UI.lobby());
@@ -748,6 +751,7 @@ const Net = {
     this.role = 'client';
     this.joined = false;
     this.code = code.toUpperCase();
+    if (!LanBridge.join(this.code)) { this.fail('Invalid room code.'); return; }
     this.peer = new Peer();
     this.peer.on('error', () => this.fail('Cannot connect to the LAN server. Check the host address and room code.'));
     this.peer.on('open', () => {
@@ -983,9 +987,9 @@ const UI = {
   },
   joinRoom() {
     const join = code => { UI.show('<h2>JOINING...</h2>', [['CANCEL', UI.multiplayer]]); Net.join(code); };
-    UI.show('<h2>JOIN ROOM</h2><input id="code" maxlength="4" placeholder="Room code" autocomplete="off">', [['JOIN', () => {
+    UI.show('<h2>JOIN ROOM</h2><input id="code" maxlength="12" placeholder="Room code" autocomplete="off">', [['JOIN', () => {
       const code = $('code').value.trim();
-      if (code.length === 4) join(code);
+      if (code.length === 12) join(code);
     }, 'gold']]);
     $('screen').insertAdjacentHTML('beforeend', '<button class="menu" id="back">BACK</button>');
     $('back').onclick = UI.multiplayer;
