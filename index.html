@@ -112,7 +112,7 @@ class Emitter {
 }
 class LanConnection extends Emitter {
  constructor(peer,id){super();this.peer=peer;this.id=id;this.open=true;}
- send(data){if(this.open)this.peer.request('send',{to:this.id,data}).catch(()=>this.close());}
+ send(data){if(this.open)this.peer.request('send',{to:this.id,data}).catch(()=>{this.open=false;this.emit('close');});}
  close(){if(!this.open)return;this.open=false;this.peer.request('send',{to:this.id,data:{t:'_close'}}).catch(()=>{});this.emit('close');}
 }
 class Peer extends Emitter {
@@ -666,7 +666,7 @@ const Net = {
   prefix: 'alleyspark-lightning-',
   role: null, peer: null, finder: null, conns: [], host: null, code: '', max: 4, members: [], mode: 'stage', index: 0, clock: 0, last: '',
 
-  ready() { return typeof Peer !== 'undefined'; },
+  ready() { return typeof Peer !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:'); },
 
   leave() {
     for (const p of [this.peer, this.finder]) if (p) p.destroy();
@@ -693,7 +693,7 @@ const Net = {
     Object.assign(this, { role: 'host', code, max, mode, index, members: [myInfo()] });
     this.peer = new Peer(this.prefix + 'r-' + code);
     this.peer.on('open', () => UI.lobby());
-    this.peer.on('error', () => this.fail('Cannot create a room. Check your internet.'));
+    this.peer.on('error', () => this.fail('LAN server unavailable. Open the game using the host LAN address.'));
     this.peer.on('connection', c => this.accept(c));
 
   },
@@ -746,13 +746,16 @@ const Net = {
   join(code) {
     this.leave();
     this.role = 'client';
+    this.joined = false;
     this.code = code.toUpperCase();
     this.peer = new Peer();
-    this.peer.on('error', () => this.fail('Room not found. Check the code and your internet.'));
+    this.peer.on('error', () => this.fail('Cannot connect to the LAN server. Check the host address and room code.'));
     this.peer.on('open', () => {
       this.host = this.peer.connect(this.prefix + 'r-' + this.code, { reliable: true });
       this.host.on('open', () => this.host.send({ t: 'hello', info: myInfo() }));
       this.host.on('data', d => this.receive(d));
+      const joining = this.host;
+      setTimeout(() => { if (this.role === 'client' && this.host === joining && !this.joined) this.fail('Room not found. Check the code and host address.'); }, 8000);
       this.host.on('close', () => { if (this.role === 'client') this.fail('The host left the room.'); });
     });
   },
@@ -760,7 +763,7 @@ const Net = {
   receive(d) {
     if (d.t === 'chat') { this.chatLog(d.name, d.text); return; }
     if (d.t === 'full') this.fail('That room is full or already playing.');
-    else if (d.t === 'lobby') { this.max = d.max; this.code = d.code; this.members = d.names.map(name => ({ name })); UI.lobby(); }
+    else if (d.t === 'lobby') { this.joined = true; this.max = d.max; this.code = d.code; this.members = d.names.map(name => ({ name })); UI.lobby(); }
     else if (d.t === 'start') { UI.hide(); this.last = ''; Game.start(d.mode, d.index, d.players.map(p => this.clean(p)), d.you); }
     else if (d.t === 'left' && Game.online) {
       Game.players = d.players.map((info, i) => Object.assign(Game.players.find(p => p.info.name === info.name) || Game.players[i], { info }));
@@ -954,7 +957,7 @@ const UI = {
   multiplayer() {
     Net.leave();
     Game.level = null;
-    if (!Net.ready()) { UI.show('<h2>MULTIPLAYER</h2><p>Open the game through the local server.</p>', [['BACK', UI.menu]]); return; }
+    if (!Net.ready()) { UI.show('<h2>MULTIPLAYER</h2><p>Open the game through the LAN server address, not the APK or a local file.</p>', [['BACK', UI.menu]]); return; }
     UI.show('<h2>MULTIPLAYER</h2>', [['CREATE ROOM', UI.createRoom, 'gold'], ['JOIN ROOM', UI.joinRoom], ['BACK', UI.menu]]);
   },
   createRoom(max = 4, level = 0) {
