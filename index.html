@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Lightning Alley</title>
+<meta name="claude:search" content="A pixel art 2D platformer beat 'em up. The player runs, jumps and punches through street stages and dungeons with bosses, earns coins and buys upgrades and outfits in a shop. Has touch and keyboard controls.">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;background:#140c1c;color:#fff;font-family:'Press Start 2P',monospace;touch-action:none}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.hidden{display:none!important}
+.btn{position:fixed;width:66px;height:66px;border:3px solid #fff9;background:#0007;color:#fff;font:20px 'Press Start 2P',monospace;touch-action:none}
+.btn.on{background:#ffd23f;color:#222}
+#L{left:12px;bottom:24px}#R{left:90px;bottom:24px}#J{right:90px;bottom:24px}#P{right:12px;bottom:66px}
+#D{right:12px;bottom:144px;font-size:10px}#pause{position:fixed;top:40px;right:8px;width:36px;height:36px;border:2px solid #fff9;background:#0007;color:#fff;font:10px 'Press Start 2P',monospace}
+#screen{position:fixed;inset:0;z-index:2;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 16px;background:#140c1ccc;text-align:center}
+#screen>:first-child{margin-top:auto}#screen>:last-child{margin-bottom:auto}
+h1{font-size:24px;line-height:1.4;color:#ffd23f;text-shadow:4px 4px #a8323e}
+h2{font-size:16px;color:#ffd23f}
+p{font-size:10px;line-height:2}
+.menu{width:100%;max-width:320px;padding:14px 8px;border:3px solid #fff;background:#3b2d5c;color:#fff;font:11px/1.8 'Press Start 2P',monospace;box-shadow:4px 4px #000;flex-shrink:0}
+.menu:active{transform:translate(3px,3px);box-shadow:1px 1px #000}
+.menu.gold{background:#c27a1a}
+.menu:disabled{opacity:.45}
+.bar{width:220px;height:20px;border:3px solid #fff;padding:2px;flex-shrink:0}
+.bar i{display:block;height:100%;width:0;background:#ffd23f}
+#map{position:relative;width:100%;max-width:360px;height:300px;flex-shrink:0;background:#5fbf3a;border:4px solid #fff;box-shadow:4px 4px #000}
+#map svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#e8c483;stroke-width:4}
+#map .tree{position:absolute;border:7px solid transparent;border-bottom:16px solid #2f7d46;border-top:0}
+.node{position:absolute;transform:translate(-50%,-50%);width:104px;background:none;border:0;color:#fff;font:7px/1.6 'Press Start 2P',monospace;text-shadow:1px 1px #000}
+.node b{display:block;margin:0 auto;width:36px;height:36px;line-height:30px;border:3px solid #fff;background:#c27a1a;font-size:12px}
+.node:disabled b{background:#555}
+.node small{display:block;font-size:7px}
+.node em{font-style:normal;color:#ffd23f;font-size:11px}
+#map{height:clamp(220px,62vh,300px)}
+.node em{text-shadow:1px 1px #000,-1px -1px #000}
+@media (max-height:480px){
+#screen{gap:7px;padding:10px 16px}
+h1{font-size:18px}h1 br{display:none}
+.menu{padding:7px 8px}
+}
+input{width:100%;max-width:320px;padding:11px;border:3px solid #fff;background:#140c1c;color:#fff;font:11px 'Press Start 2P',monospace;user-select:text;-webkit-user-select:text;flex-shrink:0}
+#genders{display:flex;gap:14px;flex-shrink:0}
+.pick{width:96px;padding:6px;border:3px solid #666;background:#3b2d5c;color:#fff;font:8px 'Press Start 2P',monospace}
+.pick.on{border-color:#ffd23f}
+.pick canvas{width:48px;height:51px;display:block;margin:0 auto 6px}
+#me{position:fixed;left:12px;top:12px;width:52px;height:52px;padding:7px;border:3px solid #fff;background:#3b2d5c;box-shadow:4px 4px #000}
+#me canvas{width:100%;height:100%;image-rendering:pixelated}
+#panel{width:100%;max-width:320px;padding:12px;border:4px solid #ffd23f;background:#2a1f45;box-shadow:5px 5px #000;display:flex;flex-direction:column;align-items:center;gap:9px;flex-shrink:0}
+#who{display:flex;gap:12px;align-items:center;width:100%;text-align:left}
+#face{background:#9fd96b;border:3px solid #fff;padding:4px;flex-shrink:0}
+#face canvas{display:block;width:48px;height:51px}
+#who b,#who span,#who i{display:block;font-size:9px;line-height:2;font-style:normal;overflow-wrap:anywhere}
+#who span{color:#b9a8e8}#who i{color:#ffd23f}
+#panel .bar{width:100%;height:14px}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+#stats div{background:#140c1c;padding:7px 4px}
+#stats span{display:block;font-size:7px;color:#b9a8e8;margin-bottom:5px}
+#stats b{font-size:11px;color:#ffd23f}
+@media (max-height:480px){
+#panel{max-width:440px;padding:8px;gap:5px}
+#panel h2{font-size:12px}#panel p{line-height:1.4}
+#face canvas{width:32px;height:34px}
+#stats{grid-template-columns:repeat(4,1fr)}
+}
+textarea{width:100%;max-width:420px;padding:8px;background:#140c1c;color:white;border:2px solid #fff;user-select:text;-webkit-user-select:text;touch-action:auto;font:12px monospace}
+/* Main menu corner shortcuts */
+#discordIcon{left:12px;top:148px}
+@media(max-height:400px){#discordIcon{top:116px}}
+.cornerIcon{position:fixed;top:12px;width:58px;height:58px;padding:5px;background:#3b2d5c;border:3px solid #fff;box-shadow:4px 4px #000;display:grid;place-items:center;z-index:3;touch-action:manipulation}
+.cornerIcon img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
+.cornerIcon:active{transform:translate(3px,3px);box-shadow:1px 1px #000}
+#newsIcon{right:12px;top:82px}#shopIcon{right:12px}#helpIcon{left:12px}#screen #me{top:82px}
+@media(max-height:400px){#newsIcon{top:64px}.cornerIcon{width:48px;height:48px;top:8px}#screen #me{top:64px;width:42px;height:42px}}
+/* AlleySpark Games opening splash */
+#studioSplash{position:fixed;inset:0;z-index:100;background:#090810;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2vh,20px);padding:4vh 5vw;box-sizing:border-box;overflow:hidden;pointer-events:none;text-align:center;animation:studioFade 16s ease-in-out both}
+#studioSplash .studioLogo{color:#fff;font-size:clamp(20px,4vw,38px);line-height:1.3;text-shadow:3px 3px #54305e;animation:studioIn 16s ease-in-out both}
+#studioSplash .studioSpark{color:#ffd23f;display:inline-block;text-shadow:0 0 12px #ffb52e;animation:studioSpark .7s ease-in-out 18 alternate}
+#studioSplash .studioCredit{max-width:760px;color:#c6b9d5;font-size:clamp(9px,1.55vw,15px);line-height:1.55;animation:creditIn 16s ease-in-out both}
+#studioSplash .studioCredit p{margin:0 0 .65em}
+#studioSplash .studioDate{display:block;color:#ffd23f;margin-top:5px}
+@keyframes studioFade{0%{opacity:0}8%,92%{opacity:1}100%{opacity:0}}
+@keyframes studioIn{0%{transform:scale(.9)}15%,92%{transform:scale(1)}100%{transform:scale(1.03)}}
+@keyframes studioSpark{from{transform:scale(.85);opacity:.65}to{transform:scale(1.25);opacity:1}}
+@keyframes creditIn{0%,10%{opacity:0;transform:translateY(5px)}20%,92%{opacity:1;transform:translateY(0)}100%{opacity:0}}
+@media(max-height:400px){#studioSplash .studioCredit{font-size:clamp(8px,2.5vh,12px);line-height:1.4}#studioSplash .studioCredit p{margin:0 0 .4em}#studioSplash .studioLogo{font-size:clamp(18px,6vh,28px)}}
+
+/* Offline pixel-style UI */
+html,body,button,input,textarea{font-family:monospace!important}
+canvas,img{image-rendering:pixelated;image-rendering:crisp-edges}
+button,input,.menu,#panel,#map,.pick,.btn{border-radius:0!important}
+#chatlog{width:100%;max-width:320px;max-height:120px;overflow:auto;text-align:left;background:#140c1c;border:2px solid #fff;padding:8px;font-size:12px;overflow-wrap:anywhere}
+#gearBtn{position:fixed;top:40px;right:50px;width:36px;height:36px;border:2px solid #fff9;background:#3b2d5c;color:#ffd23f;font:14px monospace;z-index:4;display:grid;place-items:center}
+#settingsBox{width:100%;max-width:340px;background:#2a1f45;border:3px solid #ffd23f;padding:12px;display:flex;flex-direction:column;gap:10px;text-align:left;font-size:10px}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.srow input[type=range]{max-width:160px;padding:0}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="pad" class="hidden">
+  <button class="btn" id="L" aria-label="Left">◀</button>
+  <button class="btn" id="R" aria-label="Right">▶</button>
+  <button class="btn" id="J" aria-label="Jump">▲</button>
+  <button class="btn" id="P" aria-label="Punch">👊</button>
+  <button class="btn" id="D" aria-label="Dash roll">DASH</button>
+  <button id="pause" aria-label="Pause">II</button>
+  <button id="gearBtn" aria-label="Settings">⚙</button>
+</div>
+<div id="screen"></div>
+<script>
+// Local HTTP relay; no external services required.
+class Emitter {
+ constructor(){this.handlers={};}
+ on(n,f){(this.handlers[n]??=[]).push(f);return this;}
+ emit(n,...a){for(const f of this.handlers[n]||[]) f(...a);}
+}
+class LanConnection extends Emitter {
+ constructor(peer,id){super();this.peer=peer;this.id=id;this.open=true;}
+ send(data){if(this.open)this.peer.request('send',{to:this.id,data}).catch(()=>{this.open=false;this.emit('close');});}
+ close(){if(!this.open)return;this.open=false;this.peer.request('send',{to:this.id,data:{t:'_close'}}).catch(()=>{});this.emit('close');}
+}
+class Peer extends Emitter {
+ constructor(name){super();this.id=name;this.connections=new Map();this.dead=false;this.ready=this.init(name);}
+ async raw(d){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});const j=await r.json();if(j.error)throw Error(j.error);return j;}
+ async init(name){try{const r=await this.raw({op:'register',name});this.id=r.id;this.token=r.token;if(this.dead){this.request('destroy').catch(()=>{});return;}this.emit('open',this.id);this.poll();}catch(e){this.emit('error',e);}}
+ request(op,extra={}){return this.raw({op,id:this.id,token:this.token,...extra});}
+ connect(id){const c=new LanConnection(this,id);this.connections.set(id,c);setTimeout(()=>{if(!this.dead)c.emit('open');},0);return c;}
+ async poll(){if(this.dead)return;try{const r=await this.request('poll');for(const e of r.events){let c=this.connections.get(e.from);if(!c){c=new LanConnection(this,e.from);this.connections.set(e.from,c);this.emit('connection',c);}if(e.data?.t==='_close'){c.open=false;c.emit('close');this.connections.delete(e.from);}else c.emit('data',e.data);}}catch(e){if(!this.dead)this.emit('error',e);return;}setTimeout(()=>this.poll(),100);}
+ destroy(){if(this.dead)return;this.dead=true;for(const c of this.connections.values())c.close();if(this.token)this.request('destroy').catch(()=>{});}
+}
+</script>
+<script>
+// Player progress and settings, kept in the browser
+const Save = {
+  key: 'lightning-alley-v1',
+  data: {
+    coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0,
+    skin: 'blue', skins: ['blue'], sound: true, stars: [],
+    gender: 'boy', username: '', name: '',
+    fov: 50, graphics: 'HIGH', fps: false, shake: true
+  },
+  load() {
+    try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
+    this.data.fov = Math.max(50, Math.min(190, Number(this.data.fov) || 50));
+    if (!['LOW', 'MEDIUM', 'HIGH'].includes(this.data.graphics)) this.data.graphics = 'HIGH';
+  },
+  store() {
+    try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {}
+  }
+};
+</script>
+<script>
+// Small chiptune sound effects made with the Web Audio API
+const Sfx = {
+  ctx: null,
+  unlock() {
+    try {
+      this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      this.ctx.resume();
+    } catch (e) {}
+  },
+  play(name) {
+    if (!this.ctx || !Save.data.sound) return;
+    const [from, to, time, type] = {
+      jump: [250, 600, .12, 'square'], punch: [180, 60, .08, 'square'],
+      coin: [900, 1400, .09, 'square'], hurt: [300, 50, .25, 'sawtooth'],
+      kill: [500, 80, .18, 'triangle'], win: [400, 1200, .5, 'square']
+    }[name];
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = this.ctx.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + time);
+    g.gain.setValueAtTime(.06, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + time);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(t);
+    o.stop(t + time);
+  }
+};
+</script>
+<script>
+const PAL = { k: '#1a1020', w: '#ffffff', s: '#f2b880', d: '#c9825a', y: '#ffd23f', r: '#e43b44',
+  g: '#63c74d', G: '#2f7d46', b: '#3d8bfd', B: '#2456a8', m: '#9aa5b8', M: '#5a6478', p: '#a45ee5', P: '#6b2fa0', n: '#3a3344', h: '#8a5232', H: '#56301f', v: '#8b6ff0', V: '#5a43b8' };
+const HEAD = ['......kk........','....kkhhkkk.....','...khhhhhhhkk...','..khhhhhhhhhhk..','..khHhhhhhhhk...','..khHhshhshhsk..','..khHsssksskk...','...kHdssksskk...','....kddsssssk...'];
+const HERO = {
+  idle: ['....kccHcccck...','...kccccHccck...','...kscccHccsk...','...kHHHHHyyHk...','....kCCCCCCCk...','....kHHk.kHHk...','....kHHk.kHHk...','...kkkkk.kkkkk..'],
+  run1: ['....kccHcccck...','..kksccccHccck..','..ksccccccHcsk..','....kHHHHyyHkk..','....kCCCCCCCk...','...kHHHk.kHHHk..','..kHHk.....kHHk.','..kkk......kkkk.'],
+  run2: ['....kccHcccck...','....kcccHccck...','...kccccsHcck...','....kHHHHyyHk...','....kCCCCCCCk...','.....kHHHHHk....','......kHHHk.....','......kkkkkk....'],
+  punch: ['....kccHcccck...','...kccccHcccccss','...kscccccHccsss','...kHHHHHyyHk...','....kCCCCCCCk...','...kHHHk.kHHk...','..kHHk....kHHk..','..kkkk....kkkk..']
+};
+const KNIGHT_HEAD = ['.....rr.........','....rrr.........','.....rkkkkkk....','....kwwwmmmmk...','...kwwmmmmmmmk..','...kwmmmmmmmmk..','...kmmmmkkkkkk..','...kMmmmmmmkmk..','....kMMMMMMMk...'];
+const KNIGHT = {
+  idle: ['..rrkMmmmmmkkk..','.rrrkmmwmmkwwwk.','.rrrkrrrrrkwmmk.','.rrrkmmmmmkmmmk.','.rrr.kMMMMMkmk..','..rr.kmmk.kmk...','.....kMMk.kMMk..','....kkkkk.kkkkk.'],
+  run1: ['rrrrkMmmmmmkkk..','rrrrkmmwmmkwwwk.','.rrrkrrrrrkwmmk.','..r.kmmmmmkmmmk.','....kMMMMMMkmk..','...kmmk..kmmk...','..kMMk.....kMMk.','..kkk......kkkk.'],
+  run2: ['.rrrkMmmmmmkkk..','rrrrkmmwmmkwwwk.','rrr.krrrrrkwmmk.','rr..kmmmmmkmmmk.','....kMMMMMMkmk..','.....kmmmmk.....','......kMMMk.....','......kkkkkk....'],
+  punch: ['rrrrkMmmmmmk....','rrrrkmmwmmmmmmww','.rrrkrrrrrmmmmmm','..r.kmmmmmk.....','....kMMMMMMk....','...kmmk..kmmk...','..kMMk....kMMk..','..kkkk....kkkk..']
+};
+const GIRL_HEAD = ['................','......kkkkk.....','....kkvvvvvkk...','...kvvvvvvvvvk..','.kyyvvvvvvvvk...','kvVvvvsvvsvvsk..','kvVkvsssksskk...','kvVkkdssksskk...','.kVk.kdsssssk...'];
+const GIRL = {
+  idle: ['.kk.kccwccck....','...kccccwccck...','...kscccwcccsk..','...kcccccccck...','...kCCCCCCCCk...','....kssk.kssk...','....kwwk.kwwk...','...kkkkk.kkkkk..'],
+  run1: ['.kk.kccwccck....','..kkscccwccck...','..ksccccwcccsk..','....kcccccckk...','...kCCCCCCCCk...','...kssk..kssk...','..kwwk.....kwwk.','..kkk......kkkk.'],
+  run2: ['.kk.kccwccck....','....kcccwccsk...','...kccccsccck...','....kcccccck....','...kCCCCCCCCk...','.....kssssk.....','......kwwwk.....','......kkkkkk....'],
+  punch: ['.kk.kccwccck....','...kccccwcccccss','...kscccccwccsss','...kcccccccck...','...kCCCCCCCCk...','...kssk..kssk...','..kwwk....kwwk..','..kkkk....kkkk..']
+};
+const SKINS = {
+  blue: { name: 'Adventurer', c: '#3d6fc4', C: '#274a86', price: 0 },
+  red: { name: 'Fire Red', c: '#e43b44', C: '#8f1f33', price: 150 },
+  green: { name: 'Jungle Green', c: '#63c74d', C: '#2f7d46', price: 250 },
+  gold: { name: 'Gold Champion', c: '#ffd23f', C: '#c27a1a', price: 600 },
+  knight: { name: 'Iron Knight', price: 500, head: KNIGHT_HEAD, body: KNIGHT }
+};
+const ART = {
+  bot: ['......rr......','......kk......','..kkkkkkkkkk..','..kmmmmmmmmk..','..kmrrmmrrmk..','..kmmmmmmmmk..','..kkkkkkkkkk..','.kMmmmmmmmmMk.','kMkmyymmmmkMkk','kMkmmmmmmmkMk.','.k.kMMMMMMk.k.','...kMk..kMk...','..kkkk..kkkk..'],
+  slime: ['.....kkkk.....','...kkggggkk...','..kggwgggggk..','.kggwggggggGk.','.kgkkggggkkGk.','kggkwggggkwgGk','kgggggggggggGk','kGgggggggggGGk','.kkkkkkkkkkkk.'],
+  bat: ['k............k','kk....kk....kk','kPk..kppk..kPk','kPPkkppppkkPPk','kPPPpyppyPPPPk','.kPkppppppkPk.','..k.kpwwpk.k..','.....kkkk.....'],
+  boss: ['.kk..........kk.','.kyk........kyk.','.kyykkkkkkkkyyk.','..kpppppppppppk.','..kpwwpppppwwpk.','..kpwrpppppwrpk.','..kpppppppppppk.','..kppkwkwkwkppk.','.kkPPPPPPPPPPkk.','kPPkpppppppkPPk.','kPPkppyyypppkPPk','kssk ppppppkkssk','.kk.kPPPPPPk.kk.','....kPPkkPPk....','...kPPk..kPPk...','..kkkkk..kkkkk..']
+};
+function makeSprite(rows, extra) {
+  const pal = Object.assign({}, PAL, extra), c = document.createElement('canvas');
+  c.width = Math.max(...rows.map(r => r.length)); c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } }));
+  return c;
+}
+const Sprites = {};
+function buildSprite(name) { Sprites[name] = makeSprite(ART[name]); }
+function buildHero(skin) {
+  for (const gender of ['boy', 'girl']) {
+    const girl = gender === 'girl';
+    const { head = girl ? GIRL_HEAD : HEAD, body = girl ? GIRL : HERO } = SKINS[skin];
+    for (const pose in body) Sprites[gender + '_' + skin + '_' + pose] = makeSprite(head.concat(body[pose]), SKINS[skin]);
+  }
+}
+</script>
+<script>
+const THEMES = {
+  forest: { sky: ['#e8929a', '#f6c3b4'], ground: '#5a3822', top: '#5fbf3a', deco: 'forest' },
+  street: { sky: ['#5fb8ff', '#d7f3ff'], ground: '#8a5a3c', top: '#63c74d', deco: 'city' },
+  market: { sky: ['#f7775a', '#ffd89a'], ground: '#7a4a3a', top: '#e8b04a', deco: 'city' },
+  factory: { sky: ['#141a3a', '#4b3f72'], ground: '#3f4458', top: '#9aa5b8', deco: 'city' },
+  cave: { sky: ['#0d0a14', '#2a2036'], ground: '#4a3b52', top: '#7a6288', deco: 'wall' },
+  crypt: { sky: ['#06110f', '#163630'], ground: '#2e4a46', top: '#4f8a78', deco: 'wall' },
+  lava: { sky: ['#1a0606', '#5a1a10'], ground: '#4a2420', top: '#f2761e', deco: 'wall' }
+};
+const STAGES = [
+  { name: 'Pine Trail', theme: 'forest', len: 1500, pits: [[560, 60], [1050, 70]], plats: [[330, 130, 80], [700, 115, 90], [880, 80, 70]], enemies: [['slime', 300], ['bot', 480], ['slime', 760], ['bot', 950], ['bot', 1300]] },
+  { name: 'Sunset Market', theme: 'market', len: 1800, pits: [[450, 70], [900, 90], [1350, 70]], plats: [[260, 125, 80], [620, 125, 90], [910, 130, 60], [1100, 100, 110]], enemies: [['bot', 300], ['bat', 600], ['slime', 750], ['bot', 1130], ['bat', 1250], ['bot', 1550], ['slime', 1650]] },
+  { name: 'Night Factory', theme: 'factory', len: 1700, pits: [[500, 80], [900, 80]], plats: [[330, 125, 90], [640, 105, 100], [1100, 125, 90]], enemies: [['bot', 320], ['bat', 700], ['bot', 780], ['bat', 1000], ['bot', 1150]], boss: 14 }
+];
+const DUNGEONS = [
+  { name: 'Slime Cave', theme: 'cave', reward: 100, rooms: [['slime', 'slime', 'slime'], ['slime', 'slime', 'bat', 'slime'], ['slime', 'bat', 'bot', 'slime']] },
+  { name: 'Old Crypt', theme: 'crypt', reward: 200, rooms: [['bat', 'bat', 'slime'], ['bot', 'bot', 'bat'], ['bot', 'bat', 'bat', 'slime'], ['bot', 'bot', 'bot']] },
+  { name: 'Lava Keep', theme: 'lava', reward: 400, rooms: [['bot', 'bot', 'bat'], ['bat', 'bat', 'bat', 'bot'], ['bot', 'slime', 'bot', 'bat'], ['boss']] }
+];
+</script>
+<script>
+const VH = 200, GY = 165;
+const cv = document.getElementById('game'), g = cv.getContext('2d');
+let VW = 320, SCALE = 1, OY = 0, fpsCur = 60, fpsFrames = 0, fpsTimer = 0;
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  const fovFactor = 50 / (Save.data.fov || 50);
+  const gfxScale = Save.data.graphics === 'LOW' ? 0.75 : Save.data.graphics === 'MEDIUM' ? 0.9 : 1;
+  SCALE = Math.min(h / VH, w / 230) * fovFactor * gfxScale;
+  VW = Math.ceil(w / SCALE);
+  OY = Math.round(Math.max(0, h / SCALE - VH) * .4);
+  cv.width = VW; cv.height = Math.ceil(h / SCALE);
+  g.imageSmoothingEnabled = false;
+}
+const TYPES = {
+  slime: { w: 14, h: 9, hp: 2, speed: 28, coin: 5 },
+  bot: { w: 14, h: 13, hp: 3, speed: 42, coin: 8 },
+  bat: { w: 14, h: 8, hp: 2, s
