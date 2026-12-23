@@ -1,0 +1,28 @@
+name: Publish Lightning Alley
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'index.html'
+      - 'server.py'
+      - 'README.txt'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package game
+        run: |
+          test -f index.html
+          zip -r LightningAlley.zip index.html server.py README.txt -x '*/.git/*'
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="lan-v1.1.${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" index.html LightningAlley.zip --target "$GITHUB_SHA" --title "Lightning Alley $tag" --notes "LAN test build. See README for local server setup."
