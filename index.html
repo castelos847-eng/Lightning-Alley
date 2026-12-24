@@ -96,6 +96,15 @@ input[type=range]{padding:0;border:0;background:none;accent-color:#ffd23f;height
 #result{color:#ffd23f}
 #redeem h2{text-shadow:2px 2px #000}
 textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #fff;background:#140c1c;color:#fff;font:9px/1.5 monospace;word-break:break-all;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;flex-shrink:0}
+#hud{position:fixed;top:6px;left:50%;transform:translateX(-50%);white-space:pre;text-align:center;font:600 12px/1.35 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none;-webkit-font-smoothing:antialiased}
+#tp{position:fixed;top:40px;right:52px;width:36px;height:36px;padding:4px;border:2px solid #fff9;background:#0007}
+#tp canvas{width:100%;height:100%;image-rendering:pixelated}
+#chatbtn{position:fixed;top:40px;right:96px;z-index:3;width:36px;height:36px;padding:4px;border:2px solid #fff9;background:#0007}
+#chatbtn canvas{width:100%;height:100%;image-rendering:pixelated}
+#chatlog{position:fixed;left:10px;top:84px;z-index:3;max-width:60%;white-space:pre-wrap;overflow-wrap:anywhere;font:600 12px/1.5 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
+#chat{position:fixed;left:50%;transform:translateX(-50%);top:84px;z-index:4;display:flex;gap:6px;width:min(460px,94%)}
+#chat input{flex:1;min-width:0;max-width:none;font:14px system-ui,sans-serif}
+#chat button{padding:0 12px;border:3px solid #fff;background:#3b2d5c;color:#fff;font:9px 'Press Start 2P',monospace}
 </style>
 </head>
 <body>
@@ -106,13 +115,18 @@ textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #f
   <button class="btn" id="J" aria-label="Jump">▲</button>
   <button class="btn" id="P" aria-label="Punch">👊</button>
   <button class="btn" id="D" aria-label="Dash">»</button>
+  <button id="tp" class="hidden" aria-label="Teleport"></button>
   <button id="pause" aria-label="Pause">II</button>
 </div>
+<div id="hud"></div>
+<div id="chatlog"></div>
+<button id="chatbtn" class="hidden" aria-label="Chat"></button>
+<form id="chat" class="hidden" autocomplete="off"><input id="say" maxlength="60" placeholder="Message" enterkeyhint="send"><button>SEND</button></form>
 <div id="screen"></div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 // Paste your Discord server invite link between the quotes
-const DISCORD_LINK = '';
+const DISCORD_LINK = 'https://discord.gg/8qFhqRZ6nA';
 
 // Redeem codes: each one works once per player. Add your own here.
 const CODES = {
@@ -279,6 +293,13 @@ const THEMES = {
   crypt: { sky: ['#06110f', '#163630'], ground: '#2e4a46', top: '#4f8a78', deco: 'wall' },
   lava: { sky: ['#1a0606', '#5a1a10'], ground: '#4a2420', top: '#f2761e', deco: 'wall' }
 };
+// Open World: places you can teleport to, and the monsters that live there
+const WORLD = {
+  theme: 'forest', len: 3400, pits: [],
+  plats: [[1500, 125, 80], [1800, 105, 90], [2250, 135, 50], [2350, 135, 50], [2850, 120, 90], [3100, 95, 80]],
+  places: [['Town', 40], ['Farm', 660], ['Forest', 1360], ['Lake', 2160], ['Cave', 2680]],
+  enemies: [['slime', 1500], ['slime', 1700], ['slime', 1950], ['bat', 2800], ['bot', 2950], ['bat', 3100], ['bot', 3250]]
+};
 const STAGES = [
   { name: 'Pine Trail', theme: 'forest', len: 1500, pits: [[560, 60], [1050, 70]], plats: [[330, 130, 80], [700, 115, 90], [880, 80, 70]],
     enemies: [['slime', 300], ['bot', 480], ['slime', 760], ['bot', 950], ['bot', 1300]] },
@@ -331,6 +352,8 @@ function myInfo() {
 Game.start = function (mode, index, roster, me) {
   this.mode = mode; this.index = index; this.room = 0; this.earned = 0; this.time = 0;
   this.me = me || 0;
+  this.banked = 0;
+  this.tpReady = 0;
   this.online = !!roster;
   // Difficulty only applies to single player: 0 easy, 1 normal, 2 hard
   this.diff = this.online ? 1 : Save.data.difficulty;
@@ -345,7 +368,13 @@ Game.start = function (mode, index, roster, me) {
 };
 
 Game.loadArea = function () {
-  if (this.mode === 'stage') {
+  this.crops = [];
+  if (this.mode === 'world') {
+    this.level = WORLD;
+    this.enemies = WORLD.enemies.map(([t, x]) => makeEnemy(t, x));
+    for (let i = 0; i < 14; i++) this.crops.push({ x: 750 + i * 34, t: i % 2 ? 20 : 8 });
+    this.spawn = 20;
+  } else if (this.mode === 'stage') {
     const s = STAGES[this.index];
     this.level = s;
     this.enemies = s.enemies.map(([t, x]) => makeEnemy(t, x));
@@ -397,7 +426,7 @@ Game.hurt = function (p, fromX) {
   p.hp--; p.inv = 1.3; p.vy = -150; p.x = Math.max(0, p.x + (p.x < fromX ? -16 : 16)); this.shake = .2;
   if (p === this.p) Sfx.play('hurt');
   if (p.hp > 0) return;
-  if (this.online) p.dead = 3; // comes back after 3 seconds
+  if (this.online || this.mode === 'world') p.dead = 3; // comes back after 3 seconds
   else this.finish(false);
 };
 
@@ -423,6 +452,14 @@ Game.reward = function (won, coins) {
   Save.data.coins += coins;
   Save.store();
   UI.result(won, coins);
+};
+
+// Move a player to a place in the world
+Game.teleport = function (p, i) {
+  const place = WORLD.places[i];
+  if (this.mode !== 'world' || !place || this.time < (p.tpAt || 0)) return false;
+  Object.assign(p, { x: place[1], y: GY - 16, vy: 0, safe: place[1], inv: 1.5, tpAt: this.time + 60 });
+  return true;
 };
 
 Game.follow = function () {
@@ -458,6 +495,9 @@ Game.movePlayer = function (p, dt) {
       p.atk = .15; p.cool = .28;
       if (p === this.p) Sfx.play('punch');
       const box = { x: p.dir > 0 ? p.x + p.w - 2 : p.x - 16, y: p.y, w: 18, h: p.h };
+      for (const c of this.crops) if (c.t >= 20 && overlap(box, { x: c.x, y: GY - 14, w: 10, h: 14 })) {
+        c.t = 0; this.earned += 3; this.burst(c.x + 5, GY - 10, '#ffd23f', 6); Sfx.play('coin');
+      }
       for (const e of this.enemies) if (overlap(box, e)) {
         e.hp -= 1 + p.info.power;
         e.hit = .25; e.vx = p.dir * (e.type === 'boss' ? 30 : 120); e.vy = e.type === 'boss' ? e.vy : -90;
@@ -524,6 +564,18 @@ Game.update = function (dt) {
   this.parts = this.parts.filter(q => q.t > 0);
   this.follow();
 
+  if (this.mode === 'world') {
+    for (const c of this.crops) c.t = Math.min(20, c.t + dt);
+    this.spawn -= dt;
+    if (this.spawn <= 0) {
+      // bring back defeated monsters, away from players
+      this.spawn = 20;
+      for (const [type, x] of WORLD.enemies) {
+        if (!this.enemies.some(e => e.seed === x) && !this.players.some(p => Math.abs(p.x - x) < 250)) this.enemies.push(makeEnemy(type, x));
+      }
+    }
+    return;
+  }
   // Goal: flag in stages, open door in dungeons
   if (this.players.some(p => p.dead <= 0 && p.x > L.len - 40)) {
     if (this.mode === 'stage') {
@@ -601,6 +653,39 @@ function pineImage(h, dark, light) {
   return cache[key];
 }
 
+function worldScenery(cam, time, crops) {
+  const seen = (x, w) => x + w > cam && x < cam + VW;
+  // town houses
+  for (const [x, wall, roof] of [[90, '#e8c483', '#a8323e'], [200, '#cfe3f0', '#2456a8'], [330, '#e8c483', '#6b2fa0']]) if (seen(x, 70)) {
+    rect(x, GY - 40, 60, 40, wall);
+    for (let i = 0; i < 16; i += 4) rect(x - 6 + i * 2, GY - 44 - i, 72 - i * 4, 4, roof);
+    rect(x + 24, GY - 22, 13, 22, '#5a3822'); rect(x + 7, GY - 30, 11, 10, '#5fb8ff'); rect(x + 43, GY - 30, 11, 10, '#5fb8ff');
+  }
+  // barn, fence and crops
+  if (seen(650, 80)) { rect(680, GY - 46, 54, 46, '#a8323e'); rect(674, GY - 52, 66, 7, '#5a3822'); rect(697, GY - 26, 20, 26, '#3d2416'); }
+  if (seen(740, 500)) for (let x = 740; x <= 1230; x += 20) { rect(x, GY - 9, 3, 9, '#a9743f'); rect(x, GY - 7, 20, 2, '#a9743f'); }
+  for (const c of crops) if (seen(c.x, 10)) {
+    const tall = 3 + Math.floor(c.t / 20 * 9);
+    rect(c.x + 4, GY - tall, 2, tall, '#2f7d46'); rect(c.x + 1, GY - tall + 2, 8, 2, '#63c74d');
+    if (c.t >= 20) { rect(c.x + 2, GY - tall - 4, 6, 5, '#ffd23f'); rect(c.x + 3, GY - tall - 3, 2, 2, '#fff'); }
+  }
+  // lake
+  if (seen(2200, 300)) {
+    rect(2200, GY, 300, 8, '#3d8bfd');
+    for (let x = 2205; x < 2495; x += 22) rect(x + Math.sin(time * 2 + x) * 4, GY + 2, 9, 1, '#d7f3ff');
+  }
+  // cave rocks
+  if (seen(2640, 760)) {
+    rect(2660, 40, 740, 14, '#4a3b52');
+    for (let x = 2660; x < 3400; x += 23) rect(x, 54, 9, 6 + (x % 17), '#4a3b52');
+    rect(2660, 54, 14, 60, '#4a3b52');
+  }
+  for (const [name, x] of WORLD.places) if (seen(x, 60)) {
+    rect(x + 20, GY - 18, 3, 18, '#5a3822'); rect(x + 4, GY - 29, 38, 12, '#e8c483');
+    g.font = "6px monospace"; g.textAlign = 'center'; g.fillStyle = '#1a1020'; g.fillText(name.toUpperCase(), x + 23, GY - 21);
+  }
+}
+
 Game.draw = function (time) {
   const L = this.level, th = THEMES[L ? L.theme : 'market'];
   const cam = L ? Math.round(this.cam) : time * 20;
@@ -638,8 +723,10 @@ Game.draw = function (time) {
     rect(from, s.y, to - from, 4, th.top);
     for (let x = s.x + Math.floor((from - s.x) / 7) * 7; x < to - 2; x += 7) rect(x, s.y + 4, 2, 2, th.top);
   }
+  if (this.mode === 'world') worldScenery(cam, time, this.crops);
   const gx = L.len - 24;
-  if (this.mode === 'stage') { rect(gx, GY - 50, 2, 50, '#eee'); rect(gx + 2, GY - 50, 18, 12, '#e43b44'); }
+  if (this.mode === 'world') { /* no goal */ }
+  else if (this.mode === 'stage') { rect(gx, GY - 50, 2, 50, '#eee'); rect(gx + 2, GY - 50, 18, 12, '#e43b44'); }
   else {
     rect(gx - 4, GY - 34, 26, 34, '#1a1020');
     rect(gx - 1, GY - 31, 20, 31, this.enemies.length ? '#6a4a30' : '#ffd23f');
@@ -683,13 +770,8 @@ Game.draw = function (time) {
   rect(30, 11, Math.round(70 * ratio), 7, ratio > .5 ? '#63c74d' : ratio > .25 ? '#ffd23f' : '#e43b44');
   rect(30, 11, Math.round(70 * ratio), 2, '#ffffff66');
   text('COINS ' + this.earned, VW - 6, 14, '#ffd23f', 'right');
-  text(this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length, 6, 40, '#fff');
-  if (Save.data.fps) text('FPS ' + Math.round(this.fps || 0), VW / 2, 14, '#fff', 'center');
-  if (this.online) {
-    text('IP ' + Net.code, VW / 2, 26, '#fff', 'center');
-    const ms = Net.role === 'host' ? 0 : Net.ping;
-    text('PING ' + ms + ' ms', VW / 2, 38, ms < 100 ? '#63c74d' : ms < 200 ? '#ffd23f' : '#e43b44', 'center');
-  }
+  const where = this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : this.mode === 'world' ? 'OPEN WORLD' : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length;
+  text(where, 6, 40, '#fff');
   if (p.dead > 0) text('RESPAWNING...', VW / 2, 60, '#fff', 'center');
   if (this.mode === 'dungeon' && !this.enemies.length) text('GO TO THE DOOR >', VW / 2, 45, '#ffd23f', 'center');
 };
@@ -700,7 +782,22 @@ const Net = {
   prefix: 'alleyspark-lightning-',
   role: null, peer: null, finder: null, conns: [], host: null, code: '', max: 4, members: [], mode: 'stage', index: 0, clock: 0, last: '',
 
-  ping: 0, wait: 0, coinKey: '',
+  ping: 0, wait: 0, coinKey: '', messages: [],
+
+  // Chat: the host passes every message to all players
+  say(text) {
+    text = String(text).trim().slice(0, 60);
+    if (!text) return;
+    if (this.role === 'host') this.shout(this.members[0].name, text);
+    else if (this.host && this.host.open) this.host.send({ t: 'chat', text });
+  },
+  shout(name, text) {
+    for (const c of this.conns) c.send({ t: 'chat', name, text });
+    this.hear(name, text);
+  },
+  hear(name, text) {
+    this.messages = this.messages.concat({ name: String(name).slice(0, 14), text: String(text).slice(0, 60), at: Date.now() }).slice(-6);
+  },
   roomId(code) { return this.prefix + 'r-' + code.replace(/\./g, '-'); },
   userId(name) { return this.prefix + 'u-' + name.toLowerCase().replace(/_/g, '0u0'); },
 
@@ -708,7 +805,7 @@ const Net = {
 
   leave() {
     for (const p of [this.peer, this.finder]) if (p) p.destroy();
-    Object.assign(this, { role: null, peer: null, finder: null, conns: [], host: null, members: [], last: '' });
+    Object.assign(this, { role: null, peer: null, finder: null, conns: [], host: null, members: [], last: '', messages: [] });
     Game.online = false;
   },
 
@@ -741,7 +838,14 @@ const Net = {
   accept(c) {
     c.on('data', d => {
       if (this.role !== 'host' || !d) return;
+      if (d.t === 'chat') {
+        // the name comes from the host's list, and each player is limited to two messages a second
+        const i = this.conns.indexOf(c), now = Date.now();
+        if (i >= 0 && now - (c.lastChat || 0) > 500) { c.lastChat = now; this.shout(this.members[i + 1].name, String(d.text || '').slice(0, 60)); }
+        return;
+      }
       if (d.t === 'ping') { c.send({ t: 'pong', at: +d.at }); return; }
+      if (d.t === 'tp' && Game.online) { const p = Game.players[this.conns.indexOf(c) + 1]; if (p) Game.teleport(p, d.to | 0); return; }
       if (d.t === 'hello' && !this.conns.includes(c)) {
         if (this.members.length >= this.max || Game.online) { c.send({ t: 'full' }); return; }
         this.conns.push(c);
@@ -798,6 +902,7 @@ const Net = {
   },
 
   receive(d) {
+    if (d.t === 'chat') { this.hear(d.name, d.text); return; }
     if (d.t === 'pong') { this.ping = Math.round(performance.now() - d.at); return; }
     if (d.t === 'full') this.fail('That room is full or already playing.');
     else if (d.t === 'lobby') { this.max = d.max; this.members = d.names.map(name => ({ name })); UI.lobby(); }
@@ -809,7 +914,7 @@ const Net = {
       if (d.room !== Game.room) { Game.room = d.room; Game.loadArea(); }
       d.players.forEach((state, i) => Game.players[i] && Object.assign(Game.players[i], state));
       if (d.coins) Game.coins = d.coins;
-      Object.assign(Game, { enemies: d.enemies, earned: d.earned, time: d.time });
+      Object.assign(Game, { crops: d.crops, enemies: d.enemies, earned: d.earned, time: d.time });
       Game.follow();
     } else if (d.t === 'end' && Game.online) Game.reward(d.won, d.coins);
   },
@@ -833,7 +938,7 @@ const Net = {
     this.clock = 0;
     const players = Game.players.map(({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }) => ({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }));
     if (!this.conns.length) return;
-    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time };
+    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops };
     // coins are only sent when one is collected or a new room starts
     const coinKey = Game.room + ':' + Game.coins.length + ':' + this.conns.length;
     if (coinKey !== this.coinKey) { this.coinKey = coinKey; msg.coins = Game.coins; }
@@ -998,6 +1103,8 @@ const UI = {
   },
   news() {
     const updates = [
+      ['1.9 - Chat update', ['Chat with players in your server']],
+      ['1.8 - World update', ['Open World with a farm and teleport', 'Sharper IP and ping text', 'Discord server link']],
       ['1.7 - Smooth update', ['Backup and restore progress', 'Faster graphics', 'New dash icon']],
       ['1.6 - Codes update', ['Redeem codes for free coins and outfits']],
       ['1.5 - Dash update', ['Dash roll to dodge enemies']],
@@ -1035,7 +1142,7 @@ const UI = {
       const a = document.createElement('a');
       a.className = 'menu gold';
       a.href = DISCORD_LINK;
-      a.target = '_blank';
+      a.rel = 'noopener';
       a.textContent = 'JOIN SERVER';
       $('screen').appendChild(a);
     }
@@ -1087,7 +1194,7 @@ const UI = {
     document.querySelectorAll('.btn').forEach(b => { b.style.scale = [.8, 1, 1.2][Save.data.buttons]; });
   },
   single() {
-    UI.show('<h2>SINGLE PLAYER</h2>', [['STAGES', UI.stages, 'gold'], ['DUNGEONS', UI.dungeons], ['BACK', UI.menu]]);
+    UI.show('<h2>SINGLE PLAYER</h2>', [['STAGES', UI.stages, 'gold'], ['DUNGEONS', UI.dungeons], ['OPEN WORLD', () => UI.play('world', 0)], ['BACK', UI.menu]]);
   },
   multiplayer() {
     Net.leave();
@@ -1100,7 +1207,7 @@ const UI = {
     host.prepend(pencil);
   },
   createRoom(level = 0, max = 4) {
-    const levels = STAGES.map((s, i) => ['stage', i, s.name]).concat(DUNGEONS.map((d, i) => ['dungeon', i, d.name]));
+    const levels = [['world', 0, 'Open World']].concat(STAGES.map((s, i) => ['stage', i, s.name])).concat(DUNGEONS.map((d, i) => ['dungeon', i, d.name]));
     const [mode, index, name] = levels[level];
     const typed = () => Math.max(2, Math.min(8, parseInt($('max').value, 10) || 4));
     UI.show('<h2>HOST A SERVER</h2><p>MAX PLAYERS (2 to 8)</p><input id="max" type="number" min="2" max="8" inputmode="numeric">', [
@@ -1151,6 +1258,45 @@ const UI = {
         });
       });
     };
+  },
+  teleportMenu() {
+    const wait = Math.ceil((Game.p.tpAt || Game.tpReady) - Game.time);
+    const back = () => { UI.hide(); Game.running = true; };
+    UI.show('<h2>TELEPORT</h2><p>' + (wait > 0 ? 'Ready in ' + wait + ' seconds' : 'Choose a place') + '</p>', WORLD.places.map(([name], i) =>
+      [name, () => {
+        back();
+        if (Net.role === 'client' && Game.online) { Net.host.send({ t: 'tp', to: i }); Game.tpReady = Game.p.tpAt = Game.time + 60; }
+        else Game.teleport(Game.p, i);
+      }, '', wait > 0]).concat([['CLOSE', back, 'gold']]));
+    // the world keeps running for everyone else
+    Game.running = Game.online && Net.role === 'host';
+  },
+  chatHud() {
+    const inRoom = !!Net.role && Net.members.length > 0;
+    $('chatbtn').classList.toggle('hidden', !inRoom);
+    if (!inRoom) $('chat').classList.add('hidden');
+    const open = !$('chat').classList.contains('hidden');
+    // old messages fade away unless the chat is open
+    const shown = Net.messages.filter(m => open || Date.now() - m.at < 8000);
+    const text = shown.map(m => m.name + ': ' + m.text).join('\n');
+    if ($('chatlog').textContent !== text) $('chatlog').textContent = text;
+  },
+  // Runs every frame: sharp network text, globe button and world coins
+  hud() {
+    const playing = Game.level && $('screen').classList.contains('hidden');
+    const lines = [];
+    if (playing && Save.data.fps) lines.push('FPS ' + Math.round(Game.fps || 0));
+    if (playing && Game.online) lines.push('IP ' + Net.code, 'PING ' + (Net.role === 'host' ? 0 : Net.ping) + ' ms');
+    const text = lines.join('\n');
+    if ($('hud').textContent !== text) $('hud').textContent = text;
+    UI.chatHud();
+    const world = playing && Game.mode === 'world';
+    $('tp').classList.toggle('hidden', !world);
+    if (Game.mode === 'world' && Game.earned > Game.banked) {
+      Save.data.coins += Game.earned - Game.banked;
+      Game.banked = Game.earned;
+      Save.store();
+    }
   },
   play(mode, i) { UI.hide(); Game.start(mode, i); },
   stages() {
@@ -1207,7 +1353,7 @@ const UI = {
     }
     UI.show('<h2>PAUSED</h2>', [
       ['RESUME', () => { UI.hide(); Game.running = true; }, 'gold'],
-      ['QUIT TO MENU', () => { Save.data.coins += Game.earned; Save.store(); UI.menu(); }]
+      ['QUIT TO MENU', () => { if (Game.mode !== 'world') Save.data.coins += Game.earned; Save.store(); UI.menu(); }]
     ]);
   },
   result(won, coins) {
@@ -1231,7 +1377,7 @@ for (const k in keys) {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, up));
 }
 const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P', KeyC: 'D', ShiftLeft: 'D' };
-addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && Game.running) { e.preventDefault(); if (!e.repeat) keys[k] = 1; } });
+addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && Game.running && e.target.tagName !== 'INPUT') { e.preventDefault(); if (!e.repeat) keys[k] = 1; } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; });
 addEventListener('keydown', e => { if (e.code === 'Escape' && Game.running) UI.pause(); });
 addEventListener('contextmenu', e => { if (!/INPUT|TEXTAREA/.test(e.target.tagName)) e.preventDefault(); });
@@ -1250,6 +1396,24 @@ $('D').style.background = '#0007 url(' + makeSprite([
   '.....wwwwwwwww..', '....wwww.wwwwwww', '...wwww....ww...', '..wwww....ww....', '.www.....ww.....', 'ww..............']).toDataURL() + ') center / 46px no-repeat';
 $('D').style.imageRendering = 'pixelated';
 
+$('tp').appendChild(makeSprite([
+  '....kkkk....', '..kkbbggkk..', '.kbbbgggbbk.', '.kbgggbbbbk.', 'kbggggbbbggk', 'kbbggbbbgggk', 'kbbbgbbbgggk', 'kbbbbbbbbggk', '.kbbggbbbbk.', '.kbgggbbbbk.', '..kkggbbkk..', '....kkkk....']));
+$('tp').onclick = () => UI.teleportMenu();
+
+$('chatbtn').appendChild(makeSprite(['............', '.wwwwwwwwww.', 'wwwwwwwwwwww', 'wwwwwwwwwwww', 'wwkkwkkwkkww', 'wwkkwkkwkkww', 'wwwwwwwwwwww', 'wwwwwwwwwwww', '.wwwwwwwwww.', '...www......', '..ww........', '............']));
+$('chatbtn').onclick = () => {
+  const closed = $('chat').classList.toggle('hidden');
+  for (const k in keys) keys[k] = 0;
+  if (!closed) $('say').focus();
+};
+$('chat').onsubmit = e => {
+  e.preventDefault();
+  Net.say($('say').value);
+  $('say').value = '';
+  $('say').blur();
+  $('chat').classList.add('hidden');
+};
+
 // Start
 addEventListener('resize', resize);
 resize();
@@ -1263,6 +1427,7 @@ function loop(now) {
   if (raw > 0) Game.fps = (Game.fps || 60) * .95 + .05 / raw;
   if (Game.running) Game.online ? Net.tick(dt) : Game.update(dt);
   Game.draw(now / 1000);
+  UI.hud();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
