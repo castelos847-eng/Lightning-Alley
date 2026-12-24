@@ -13,7 +13,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 .hidden{display:none!important}
 .btn{position:fixed;width:66px;height:66px;border:3px solid #fff9;background:#0007;color:#fff;font:20px 'Press Start 2P',monospace;touch-action:none}
 .btn.on{background:#ffd23f;color:#222}
-#L{left:12px;bottom:24px}#R{left:90px;bottom:24px}#J{right:90px;bottom:24px}#P{right:12px;bottom:66px}
+#L{left:12px;bottom:24px}#R{left:90px;bottom:24px}#J{right:90px;bottom:24px}#P{right:12px;bottom:66px}#D{right:12px;bottom:142px}
 #pause{position:fixed;top:40px;right:8px;width:36px;height:36px;border:2px solid #fff9;background:#0007;color:#fff;font:10px 'Press Start 2P',monospace}
 #screen{position:fixed;inset:0;z-index:2;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 16px;background:#140c1ccc;text-align:center}
 #screen>:first-child{margin-top:auto}#screen>:last-child{margin-bottom:auto}
@@ -86,6 +86,15 @@ p.gold{color:#ffd23f}
 .box b{font-size:9px;color:#ffd23f;font-weight:normal}.box p{margin:6px 0 14px;font-size:8px}
 a.menu{display:block;text-decoration:none;text-align:center}
 input[type=range]{padding:0;border:0;background:none;accent-color:#ffd23f;height:32px;touch-action:none}
+.pencil{width:16px;height:16px;margin-right:8px;vertical-align:middle;image-rendering:pixelated}
+#redeem{width:100%;max-width:460px;padding:14px 10px;border:4px solid #7a3c00;box-shadow:inset 0 0 0 4px #ffd23f,5px 5px #000;background:repeating-linear-gradient(90deg,#f28c13 0 16px,#f79a1c 16px 32px);flex-shrink:0}
+#redeem h2{font-size:11px;line-height:1.8;color:#fff;text-shadow:2px 2px #000,-2px -2px #000,2px -2px #000,-2px 2px #000;margin-bottom:12px}
+#redeem div{display:flex;gap:10px}
+#redeem input{flex:1;min-width:0;text-align:center;border-color:#000;background:#111}
+#verify{flex-shrink:0;padding:0 14px;border:3px solid #000;background:#4cc31f;box-shadow:inset 0 4px #9bea5a,inset 0 -5px #2f8a0e;color:#fff;font:11px 'Press Start 2P',monospace;text-shadow:2px 2px #000}
+#verify:active{transform:translateY(3px)}
+#result{color:#ffd23f}
+#redeem h2{text-shadow:2px 2px #000}
 </style>
 </head>
 <body>
@@ -95,6 +104,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:#ffd23f;height
   <button class="btn" id="R" aria-label="Right">▶</button>
   <button class="btn" id="J" aria-label="Jump">▲</button>
   <button class="btn" id="P" aria-label="Punch">👊</button>
+  <button class="btn" id="D" aria-label="Dash">»</button>
   <button id="pause" aria-label="Pause">II</button>
 </div>
 <div id="screen"></div>
@@ -103,11 +113,19 @@ input[type=range]{padding:0;border:0;background:none;accent-color:#ffd23f;height
 // Paste your Discord server invite link between the quotes
 const DISCORD_LINK = '';
 
+// Redeem codes: each one works once per player. Add your own here.
+const CODES = {
+  SHEE2026: { coins: 500 },
+  ALLEYSPARK: { coins: 300 },
+  FRIENDS: { coins: 200 },
+  LIGHTNING: { skin: 'gold' }
+};
+
 // Player progress, kept in the browser
 const Save = {
   key: 'lightning-alley-v1',
   data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true, stars: [], gender: 'boy', username: '', name: '',
-    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1 },
+    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [] },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
   },
@@ -279,7 +297,7 @@ const TYPES = {
   bat: { w: 14, h: 8, hp: 2, speed: 48, coin: 10, fly: true },
   boss: { w: 32, h: 32, hp: 24, speed: 40, coin: 100 }
 };
-const keys = { L: 0, R: 0, J: 0, P: 0 };
+const keys = { L: 0, R: 0, J: 0, P: 0, D: 0 };
 const Game = { running: false, level: null };
 
 function makeEnemy(type, x, hp) {
@@ -301,8 +319,8 @@ Game.start = function (mode, index, roster, me) {
   this.diff = this.online ? 1 : Save.data.difficulty;
   this.players = (roster || [myInfo()]).map((info, i) => {
     const maxHp = 4 + info.hp + (this.diff === 0 ? 2 : 0);
-    return { info, keys: i === this.me ? keys : { L: 0, R: 0, J: 0, P: 0 }, maxHp, hp: maxHp, x: 30, y: GY - 16, w: 10, h: 16,
-      vx: 0, vy: 0, dir: 1, atk: 0, cool: 0, inv: 0, jumps: 0, ground: false, safe: 30, dead: 0 };
+    return { info, keys: i === this.me ? keys : { L: 0, R: 0, J: 0, P: 0, D: 0 }, maxHp, hp: maxHp, x: 30, y: GY - 16, w: 10, h: 16,
+      vx: 0, vy: 0, dir: 1, atk: 0, cool: 0, dash: 0, dashCool: 0, inv: 0, jumps: 0, ground: false, safe: 30, dead: 0 };
   });
   this.p = this.players[this.me];
   this.loadArea();
@@ -403,6 +421,16 @@ Game.movePlayer = function (p, dt) {
   const k = p.keys;
   p.vx = (k.R - k.L) * (85 + p.info.speed * 12);
   if (p.vx) p.dir = Math.sign(p.vx);
+  // Dash roll: a quick burst that passes through attacks
+  if (k.D === 1) {
+    k.D = 2;
+    if (p.dashCool <= 0) {
+      p.dash = .25; p.dashCool = .9; p.inv = Math.max(p.inv, .3);
+      if (p === this.p) Sfx.play('jump');
+    }
+  }
+  p.dash -= dt; p.dashCool -= dt;
+  if (p.dash > 0) p.vx = p.dir * 240;
   if (k.J === 1) {
     k.J = 2;
     if (p.ground || p.jumps < 1) { if (!p.ground) p.jumps++; p.vy = -245; if (p === this.p) Sfx.play('jump'); }
@@ -590,9 +618,19 @@ Game.draw = function (time) {
     if (e.hp < e.max) { rect(e.x, e.y - 6, e.w, 3, '#000'); rect(e.x, e.y - 6, Math.ceil(e.w * Math.max(0, e.hp) / e.max), 3, '#e43b44'); }
   }
   for (const p of this.players) {
-    if (p.dead > 0 || (p.inv > 0 && Math.floor(time * 14) % 2)) continue;
+    if (p.dead > 0 || (p.dash <= 0 && p.inv > 0 && Math.floor(time * 14) % 2)) continue;
     const pose = p.atk > 0 ? 'punch' : !p.ground ? 'run1' : p.vx ? (Math.floor(time * 9) % 2 ? 'run1' : 'run2') : 'idle';
-    sprite(Sprites[p.info.gender + '_' + p.info.skin + '_' + pose], p.x - 3, p.y + p.h - 17, p.dir < 0);
+    const img = Sprites[p.info.gender + '_' + p.info.skin + '_' + pose];
+    if (p.dash > 0) {
+      // spin the hero and leave a trail
+      for (let i = 1; i < 4; i++) rect(p.x + p.w / 2 - p.dir * i * 9, p.y + 6 + i, 6 - i, 2, '#ffffff99');
+      g.save();
+      g.translate(Math.round(p.x + p.w / 2), Math.round(p.y + p.h / 2 + 2));
+      g.rotate(p.dir * (1 - p.dash / .25) * Math.PI * 2);
+      g.scale(p.dir, .8);
+      g.drawImage(img, -8, -9);
+      g.restore();
+    } else sprite(img, p.x - 3, p.y + p.h - 17, p.dir < 0);
     if (this.online) text(p.info.name, p.x + 5, p.y - 5, p === this.p ? '#ffd23f' : '#fff', 'center');
   }
   const p = this.p;
@@ -610,6 +648,11 @@ Game.draw = function (time) {
   text('COINS ' + this.earned, VW - 6, 14, '#ffd23f', 'right');
   text(this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length, 6, 40, '#fff');
   if (Save.data.fps) text('FPS ' + Math.round(this.fps || 0), VW / 2, 14, '#fff', 'center');
+  if (this.online) {
+    text('IP ' + Net.code, VW / 2, 26, '#fff', 'center');
+    const ms = Net.role === 'host' ? 0 : Net.ping;
+    text('PING ' + ms + ' ms', VW / 2, 38, ms < 100 ? '#63c74d' : ms < 200 ? '#ffd23f' : '#e43b44', 'center');
+  }
   if (p.dead > 0) text('RESPAWNING...', VW / 2, 60, '#fff', 'center');
   if (this.mode === 'dungeon' && !this.enemies.length) text('GO TO THE DOOR >', VW / 2, 45, '#ffd23f', 'center');
 };
@@ -619,6 +662,10 @@ Game.draw = function (time) {
 const Net = {
   prefix: 'alleyspark-lightning-',
   role: null, peer: null, finder: null, conns: [], host: null, code: '', max: 4, members: [], mode: 'stage', index: 0, clock: 0, last: '',
+
+  ping: 0, wait: 0,
+  roomId(code) { return this.prefix + 'r-' + code.replace(/\./g, '-'); },
+  userId(name) { return this.prefix + 'u-' + name.toLowerCase().replace(/_/g, '0u0'); },
 
   ready() { return typeof Peer !== 'undefined'; },
 
@@ -641,16 +688,15 @@ const Net = {
 
   create(max, mode, index) {
     this.leave();
-    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let code = '';
-    for (let i = 0; i < 4; i++) code += letters[Math.floor(Math.random() * letters.length)];
+    const part = () => 100 + Math.floor(Math.random() * 156);
+    const code = part() + '.' + part() + '.' + part();
     Object.assign(this, { role: 'host', code, max, mode, index, members: [myInfo()] });
-    this.peer = new Peer(this.prefix + 'r-' + code);
+    this.peer = new Peer(this.roomId(code));
     this.peer.on('open', () => UI.lobby());
     this.peer.on('error', () => this.fail('Cannot create a room. Check your internet.'));
     this.peer.on('connection', c => this.accept(c));
     // Lets friends find this room by username
-    this.finder = new Peer(this.prefix + 'u-' + Save.data.username.toLowerCase());
+    this.finder = new Peer(this.userId(Save.data.username));
     this.finder.on('error', () => {});
     this.finder.on('connection', c => c.on('open', () => c.send({ t: 'room', code: this.code, max: this.max, names: this.members.map(m => m.name) })));
   },
@@ -658,6 +704,7 @@ const Net = {
   accept(c) {
     c.on('data', d => {
       if (this.role !== 'host' || !d) return;
+      if (d.t === 'ping') { c.send({ t: 'pong', at: +d.at }); return; }
       if (d.t === 'hello' && !this.conns.includes(c)) {
         if (this.members.length >= this.max || Game.online) { c.send({ t: 'full' }); return; }
         this.conns.push(c);
@@ -666,7 +713,7 @@ const Net = {
       } else if (d.t === 'keys' && Game.online) {
         const player = Game.players[this.conns.indexOf(c) + 1];
         if (!player) return;
-        for (const k of ['L', 'R', 'J', 'P']) {
+        for (const k of ['L', 'R', 'J', 'P', 'D']) {
           if (!d[k]) player.keys[k] = 0;
           else if (!player.keys[k]) player.keys[k] = 1;
         }
@@ -703,9 +750,9 @@ const Net = {
     this.role = 'client';
     this.code = code.toUpperCase();
     this.peer = new Peer();
-    this.peer.on('error', () => this.fail('Room not found. Check the code and your internet.'));
+    this.peer.on('error', () => this.fail('Server not found. Check the IP and your internet.'));
     this.peer.on('open', () => {
-      this.host = this.peer.connect(this.prefix + 'r-' + this.code, { reliable: true });
+      this.host = this.peer.connect(this.roomId(this.code), { reliable: true });
       this.host.on('open', () => this.host.send({ t: 'hello', info: myInfo() }));
       this.host.on('data', d => this.receive(d));
       this.host.on('close', () => { if (this.role === 'client') this.fail('The host left the room.'); });
@@ -713,6 +760,7 @@ const Net = {
   },
 
   receive(d) {
+    if (d.t === 'pong') { this.ping = Math.round(performance.now() - d.at); return; }
     if (d.t === 'full') this.fail('That room is full or already playing.');
     else if (d.t === 'lobby') { this.max = d.max; this.members = d.names.map(name => ({ name })); UI.lobby(); }
     else if (d.t === 'start') { UI.hide(); this.last = ''; Game.start(d.mode, d.index, d.players.map(p => this.clean(p)), d.you); }
@@ -730,10 +778,13 @@ const Net = {
   // Called every frame while playing
   tick(dt) {
     if (this.role === 'client') {
-      const now = [keys.L, keys.R, keys.J, keys.P].map(v => v ? 1 : 0).join('');
+      // Measure the delay to the host once a second
+      this.wait -= dt;
+      if (this.wait <= 0 && this.host && this.host.open) { this.wait = 1; this.host.send({ t: 'ping', at: performance.now() }); }
+      const now = [keys.L, keys.R, keys.J, keys.P, keys.D].map(v => v ? 1 : 0).join('');
       if (now !== this.last && this.host && this.host.open) {
         this.last = now;
-        this.host.send({ t: 'keys', L: +now[0], R: +now[1], J: +now[2], P: +now[3] });
+        this.host.send({ t: 'keys', L: +now[0], R: +now[1], J: +now[2], P: +now[3], D: +now[4] });
       }
       return;
     }
@@ -741,7 +792,7 @@ const Net = {
     this.clock += dt;
     if (!Game.running || this.clock < .05) return;
     this.clock = 0;
-    const players = Game.players.map(({ x, y, vx, dir, atk, inv, ground, hp, dead }) => ({ x, y, vx, dir, atk, inv, ground, hp, dead }));
+    const players = Game.players.map(({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }) => ({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }));
     for (const c of this.conns) c.send({ t: 'state', room: Game.room, players, enemies: Game.enemies, coins: Game.coins, earned: Game.earned, time: Game.time });
   },
 
@@ -888,6 +939,7 @@ const UI = {
       ["What's New", UI.news, ['.......kk...', '......krrk..', '.....krwrrk.', '...kkkrrrrrk', '..krrrrrrrk.', '..krwrrrrk..', '...krrrrk...', '...mkrrrk...', '..mm.kkk....', '.mm.........', 'mm..........', 'm...........']],
       ['How to play', UI.help, ['...kkkkk....', '..kyyyyyk...', '.kyykkkyyk..', '.kyk...kyk..', '.kkk..kyyk..', '.....kyyk...', '....kyyk....', '....kyk.....', '....kkk.....', '....kkk.....', '....kyk.....', '....kkk.....']],
       ['Settings', UI.settings, ['.....ww.....', '..w.wwww.w..', '.wwwwwwwwww.', '..wwwwwwww..', '.wwww..wwww.', 'wwww....wwww', 'wwww....wwww', '.wwww..wwww.', '..wwwwwwww..', '.wwwwwwwwww.', '..w.wwww.w..', '.....ww.....']],
+      ['Redeem code', UI.redeem, ['...rr..rr...', '..r..rr..r..', '...rrrrrr...', 'yyyyyrryyyyy', 'yyyyyrryyyyy', 'kkkkkrrkkkkk', '.yyyyrryyyy.', '.yyyyrryyyy.', '.yyyyrryyyy.', '.yyyyrryyyy.', '.yyyyrryyyy.', '.kkkkkkkkkk.']],
       ['Discord', UI.discord, ['............', '.wwwwwwwwww.', 'wwwwwwwwwwww', 'wwwwwwwwwwww', 'wwkkwkkwkkww', 'wwkkwkkwkkww', 'wwwwwwwwwwww', 'wwwwwwwwwwww', '.wwwwwwwwww.', '...www......', '..ww........', '............']]
     ];
     list.forEach(([label, open, rows]) => {
@@ -902,6 +954,9 @@ const UI = {
   },
   news() {
     const updates = [
+      ['1.6 - Codes update', ['Redeem codes for free coins and outfits']],
+      ['1.5 - Dash update', ['Dash roll to dodge enemies']],
+      ['1.4 - Server update', ['Host a server and set max players', 'Join by server IP', 'Server IP and ping (ms) in game']],
       ['1.3 - Settings update', ["What's New window", 'Settings: FOV, FPS, difficulty, graphics', 'New menu icons and story']],
       ['1.2 - Friends update', ['Multiplayer rooms and friend search', 'Studio intro', 'Female hero and profile']],
       ['1.1 - Forest update', ['Pine Trail forest stage', 'World map and stars', 'Iron Knight skin', 'Landscape mode']],
@@ -909,6 +964,24 @@ const UI = {
     ];
     UI.show('<h2>WHAT\'S NEW</h2><div class="box">' + updates.map(([title, items]) =>
       '<b>' + title + '</b><p>' + items.map(i => '- ' + i).join('<br>') + '</p>').join('') + '</div>', [['CLOSE', UI.menu, 'gold']]);
+  },
+  redeem() {
+    UI.show('<div id="redeem"><h2>Like the game for more Codes!</h2><div><input id="promo" maxlength="16" placeholder="Code" autocomplete="off" autocapitalize="characters"><button id="verify">Verify</button></div></div><p id="result"></p>', [['CLOSE', UI.menu]]);
+    $('verify').onclick = () => {
+      Sfx.unlock();
+      const d = Save.data, code = $('promo').value.trim().toUpperCase(), out = $('result');
+      const prize = Object.prototype.hasOwnProperty.call(CODES, code) ? CODES[code] : null;
+      if (!prize) { out.textContent = 'Invalid code. Try again.'; Sfx.play('hurt'); return; }
+      if (d.redeemed.includes(code)) { out.textContent = 'You already used this code.'; return; }
+      d.redeemed.push(code);
+      let text;
+      if (prize.skin && !d.skins.includes(prize.skin)) { d.skins.push(prize.skin); text = SKINS[prize.skin].name + ' unlocked! Wear it in the Shop.'; }
+      else { const coins = prize.coins || 300; d.coins += coins; text = '+' + coins + ' coins!'; }
+      Save.store();
+      out.textContent = text;
+      $('promo').value = '';
+      Sfx.play('win');
+    };
   },
   discord() {
     const ready = DISCORD_LINK.startsWith('https://discord.');
@@ -949,32 +1022,39 @@ const UI = {
     Net.leave();
     Game.level = null;
     if (!Net.ready()) { UI.show('<h2>MULTIPLAYER</h2><p>Internet is needed. Connect, then reopen the game.</p>', [['BACK', UI.menu]]); return; }
-    UI.show('<h2>MULTIPLAYER</h2>', [['CREATE ROOM', UI.createRoom, 'gold'], ['JOIN ROOM', UI.joinRoom], ['BACK', UI.menu]]);
+    UI.show('<h2>MULTIPLAYER</h2>', [['HOST A SERVER', () => UI.createRoom(), 'gold'], ['JOIN A SERVER', UI.joinRoom], ['BACK', UI.menu]]);
+    const host = document.querySelector('#screen .menu');
+    const pencil = makeSprite(['.......kk.', '......krrk', '.....kyrrk', '....kyyyk.', '...kyyyk..', '..kyyyk...', '.kyyyk....', '.ksyk.....', '.kssk.....', '.kkk......']);
+    pencil.className = 'pencil';
+    host.prepend(pencil);
   },
-  createRoom(max = 4, level = 0) {
+  createRoom(level = 0, max = 4) {
     const levels = STAGES.map((s, i) => ['stage', i, s.name]).concat(DUNGEONS.map((d, i) => ['dungeon', i, d.name]));
     const [mode, index, name] = levels[level];
-    UI.show('<h2>CREATE ROOM</h2>', [
-      ['PLAYERS: ' + max, () => UI.createRoom(max === 2 ? 4 : max === 4 ? 8 : 2, level)],
-      ['MAP: ' + name, () => UI.createRoom(max, (level + 1) % levels.length)],
-      ['CREATE', () => { UI.show('<h2>CREATING ROOM...</h2>', [['CANCEL', UI.multiplayer]]); Net.create(max, mode, index); }, 'gold'],
+    const typed = () => Math.max(2, Math.min(8, parseInt($('max').value, 10) || 4));
+    UI.show('<h2>HOST A SERVER</h2><p>MAX PLAYERS (2 to 8)</p><input id="max" type="number" min="2" max="8" inputmode="numeric">', [
+      ['MAP: ' + name, () => UI.createRoom((level + 1) % levels.length, typed())],
+      ['CREATE SERVER', () => { const n = typed(); UI.show('<h2>CREATING SERVER...</h2>', [['CANCEL', UI.multiplayer]]); Net.create(n, mode, index); }, 'gold'],
       ['BACK', UI.multiplayer]
     ]);
+    // the value must be read before the screen is replaced
+    $('max').value = max;
   },
   lobby() {
-    UI.show('<h2>ROOM</h2><p id="count"></p><p id="list"></p>', (Net.role === 'host' ? [['START', () => Net.start(), 'gold']] : []).concat([['LEAVE', UI.multiplayer]]));
+    UI.show('<h2>SERVER</h2><p id="count"></p><p id="list"></p>', (Net.role === 'host' ? [['START', () => Net.start(), 'gold']] : []).concat([['LEAVE', UI.multiplayer]]));
     $('count').textContent = 'PLAYERS ' + Net.members.length + '/' + Net.max + (Net.role === 'host' ? '' : ' - waiting for host');
     Net.members.forEach((m, i) => {
       $('list').appendChild(document.createTextNode(m.name + (i ? '' : ' (HOST)')));
       $('list').appendChild(document.createElement('br'));
     });
-    $('screen').insertAdjacentHTML('beforeend', '<p>ROOM CODE</p><h1>' + Net.code.replace(/[^A-Z0-9]/g, '') + '</h1>');
+    $('screen').insertAdjacentHTML('beforeend', '<p>SERVER IP</p><h2>' + Net.code.replace(/[^0-9.]/g, '') + '</h2>');
   },
   joinRoom() {
     const join = code => { UI.show('<h2>JOINING...</h2>', [['CANCEL', UI.multiplayer]]); Net.join(code); };
-    UI.show('<h2>JOIN ROOM</h2><input id="code" maxlength="4" placeholder="Room code" autocomplete="off">', [['JOIN', () => {
+    UI.show('<h2>JOIN A SERVER</h2><input id="code" maxlength="11" placeholder="Server IP" inputmode="decimal" autocomplete="off">', [['JOIN', () => {
       const code = $('code').value.trim();
-      if (code.length === 4) join(code);
+      if (/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(code)) join(code);
+      else $('found').textContent = 'Type the IP like 129.182.189';
     }, 'gold']]);
     $('screen').insertAdjacentHTML('beforeend', '<p>- or find a friend -</p><input id="friend" maxlength="14" placeholder="Friend username" autocomplete="off"><button class="menu" id="find">FIND</button><p id="found"></p><button class="menu" id="back">BACK</button>');
     $('back').onclick = UI.multiplayer;
@@ -984,10 +1064,10 @@ const UI = {
       out.textContent = 'Searching...';
       Net.leave();
       Net.peer = new Peer();
-      const missing = () => { out.textContent = 'No open room found for that friend.'; };
+      const missing = () => { out.textContent = 'No open server found for that friend.'; };
       Net.peer.on('error', missing);
       Net.peer.on('open', () => {
-        const c = Net.peer.connect(Net.prefix + 'u-' + name);
+        const c = Net.peer.connect(Net.userId(name));
         c.on('data', d => {
           if (!d || d.t !== 'room') return;
           out.textContent = 'Playing there: ' + d.names.join(', ') + ' (' + d.names.length + '/' + d.max + ')';
@@ -1042,7 +1122,7 @@ const UI = {
     UI.show('<h2>SHOP</h2><p>Coins: ' + d.coins + '</p>', items.concat(skins, [['BACK', UI.menu]]));
   },
   help() {
-    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br><br>Keyboard: Arrows, Space, X<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
+    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
   },
   pause() {
     if (Game.online) {
@@ -1079,7 +1159,7 @@ for (const k in keys) {
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys[k] = 1; b.classList.add('on'); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, up));
 }
-const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P' };
+const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P', KeyC: 'D', ShiftLeft: 'D' };
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && Game.running) { e.preventDefault(); if (!e.repeat) keys[k] = 1; } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; });
 addEventListener('keydown', e => { if (e.code === 'Escape' && Game.running) UI.pause(); });
