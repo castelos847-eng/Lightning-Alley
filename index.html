@@ -105,6 +105,48 @@ textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #f
 #chat{position:fixed;left:50%;transform:translateX(-50%);top:84px;z-index:4;display:flex;gap:6px;width:min(460px,94%)}
 #chat input{flex:1;min-width:0;max-width:none;font:14px system-ui,sans-serif}
 #chat button{padding:0 12px;border:3px solid #fff;background:#3b2d5c;color:#fff;font:9px 'Press Start 2P',monospace}
+#bagbtn,#use{position:fixed;bottom:24px;width:46px;height:46px;padding:5px;border:3px solid #fff9;background:#0007}
+#bagbtn{left:166px}#use{left:218px}
+#bagbtn canvas,#use canvas{width:100%;height:100%;image-rendering:pixelated}
+#use i,.slot i{position:absolute;right:1px;bottom:0;font:bold 11px system-ui,sans-serif;font-style:normal;color:#fff;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+#bag{--s:clamp(26px,min(8.4vh,9.4vw),40px);padding:8px;border:4px solid #ffd23f;background:#2a1f45;box-shadow:5px 5px #000;display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+#bagtop{display:flex;gap:6px;justify-content:space-between}
+#armor{display:flex;flex-direction:column}
+#doll{width:calc(var(--s)*2.6);background:#140c1c;border:2px solid #6a579c;display:flex;align-items:center;justify-content:center}
+#doll canvas{width:80%;image-rendering:pixelated}
+#craftside{display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:calc(var(--s)*5)}
+#craftside b{font:9px 'Press Start 2P',monospace;color:#ffd23f}
+#craftrow{display:flex;align-items:center;gap:6px}
+#craftgrid{display:grid;grid-template-columns:var(--s) var(--s)}
+#tools{display:flex;gap:4px;width:100%}#tools .slot{flex:1}
+.slot{position:relative;width:var(--s);height:var(--s);padding:3px;border:2px solid #6a579c;background:#140c1c;color:#fff}
+.slot canvas{width:100%;height:100%;image-rendering:pixelated}
+.slot.hand{border-color:#fff}
+.slot.picked,.slot.ready{border-color:#ffd23f;background:#5a4a20}
+.slot.wide{width:auto;padding:0 6px;font:7px 'Press Start 2P',monospace;background:#3b2d5c}
+.slot:disabled{opacity:.4}
+#items,#hotbar{display:grid;grid-template-columns:repeat(9,var(--s))}
+#items.book{display:flex;flex-direction:column;gap:5px;width:calc(var(--s)*9);min-height:calc(var(--s)*3)}
+.book div{display:flex;gap:6px;align-items:center;justify-content:space-between;text-align:left;font:7px/1.6 'Press Start 2P',monospace}
+#skinbox{width:100%;max-width:320px;padding:10px;border:4px solid #ffd23f;background:#2a1f45;box-shadow:5px 5px #000;display:flex;flex-direction:column;align-items:center;gap:8px;flex-shrink:0}
+#preview{width:min(100%,44vh,240px);aspect-ratio:2/1;background:#140c1c;border:2px solid #6a579c;image-rendering:pixelated}
+#skinbox canvas{height:auto}
+#anims{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.tab{padding:7px 6px;border:2px solid #6a579c;background:#3b2d5c;color:#fff;font:7px 'Press Start 2P',monospace}
+.tab.on{border-color:#ffd23f;color:#ffd23f}
+.shelf{font-size:9px;font-weight:normal;color:#b9a8e8;flex-shrink:0}
+.cards{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%;max-width:600px;flex-shrink:0}
+.card{width:104px;padding:8px 4px;border:3px solid #6a579c;background:#2a1f45;box-shadow:4px 4px #000;color:#fff;display:flex;flex-direction:column;align-items:center;gap:6px;font:7px/1.6 'Press Start 2P',monospace}
+.card canvas{width:42px;height:44px;object-fit:contain;image-rendering:pixelated}
+.card span{min-height:23px;display:flex;align-items:center;justify-content:center}
+.card i{font-style:normal;color:#ffd23f}
+.card.worn{border-color:#ffd23f}.card.owned i{color:#9fff7a}
+.card:active{transform:translate(2px,2px);box-shadow:2px 2px #000}
+#upicon canvas{width:64px;height:64px;image-rendering:pixelated}
+#pips{display:flex;gap:6px}#pips u{width:28px;height:10px;border:2px solid #fff}#pips u.on{background:#ffd23f}
+#S{right:164px;bottom:24px;width:52px;height:52px}
+#items.book{max-height:calc(var(--s)*3.6);overflow-y:auto;touch-action:pan-y}
+.book div{flex-shrink:0}.book small{color:#b9a8e8;font-size:6px}.book p{font-size:6px;color:#ffd23f}
 </style>
 </head>
 <body>
@@ -113,8 +155,11 @@ textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #f
   <button class="btn" id="L" aria-label="Left">◀</button>
   <button class="btn" id="R" aria-label="Right">▶</button>
   <button class="btn" id="J" aria-label="Jump">▲</button>
+  <button class="btn hidden" id="S" aria-label="Dig down">▼</button>
   <button class="btn" id="P" aria-label="Punch">👊</button>
   <button class="btn" id="D" aria-label="Dash">»</button>
+  <button id="bagbtn" class="hidden" aria-label="Inventory"></button>
+  <button id="use" class="hidden" aria-label="Place block"></button>
   <button id="tp" class="hidden" aria-label="Teleport"></button>
   <button id="pause" aria-label="Pause">II</button>
 </div>
@@ -140,7 +185,7 @@ const CODES = {
 const Save = {
   key: 'lightning-alley-v1',
   data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true, stars: [], gender: 'boy', username: '', name: '',
-    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [] },
+    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [], inv: [], blocks: [], hand: 0, dug: [] },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
   },
@@ -162,6 +207,117 @@ const Save = {
   },
   store() {
     try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {}
+  }
+};
+</script>
+<script>
+// Own pixel font, items and inventory
+const FONT = {
+  A:'0E11111F111111',B:'1E11111E11111E',C:'0E11101010110E',D:'1E11111111111E',E:'1F10101E10101F',F:'1F10101E101010',G:'0E11101713110F',
+  H:'1111111F111111',I:'0E04040404040E',J:'0702020202120C',K:'11121418141211',L:'1010101010101F',M:'111B1515111111',N:'11111915131111',
+  O:'0E11111111110E',P:'1E11111E101010',Q:'0E11111115120D',R:'1E11111E141211',S:'0F10100E01011E',T:'1F040404040404',U:'1111111111110E',
+  V:'11111111110A04',W:'1111111515150A',X:'11110A040A1111',Y:'11110A04040404',Z:'1F01020408101F',
+  0:'0E11131519110E',1:'040C040404040E',2:'0E11010204081F',3:'1F02040201110E',4:'02060A121F0202',5:'1F101E0101110E',6:'0608101E11110E',
+  7:'1F010204080808',8:'0E11110E11110E',9:'0E11110F01020C',
+  '.':'00000000000C0C',',':'00000000000408',':':'000C0C000C0C00','!':'04040404040004','?':'0E110102040004','/':'00010204081000',
+  '-':'0000001F000000','+':'0004041F040400','>':'08040201020408','<':'02040810080402',"'":'04040800000000','_':'0000000000001F'
+};
+const textCache = new Map();
+function textImage(str, color) {
+  str = String(str).toUpperCase();
+  const key = color + str;
+  let c = textCache.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = Math.max(1, str.length * 6 - 1) + 2; c.height = 9;
+  const x = c.getContext('2d');
+  const stamp = (dx, dy, fill) => {
+    x.fillStyle = fill;
+    [...str].forEach((ch, i) => {
+      const bits = FONT[ch];
+      if (!bits) return;
+      for (let row = 0; row < 7; row++) {
+        const n = parseInt(bits.substr(row * 2, 2), 16);
+        for (let col = 0; col < 5; col++) if (n & (16 >> col)) x.fillRect(i * 6 + col + dx, row + dy, 1, 1);
+      }
+    });
+  };
+  // dark outline so words stay readable on any background
+  for (const [dx, dy] of [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [1, 2], [2, 2]]) stamp(dx, dy, '#1a1020');
+  stamp(1, 1, color);
+  if (textCache.size > 200) textCache.clear();
+  textCache.set(key, c);
+  return c;
+}
+
+const ITEMS = {
+  log: { block: true, name: 'LOG', art: ['............', '..kkkkkkkk..', '.kddddddddk.', '.kdhhhhhhdk.', '.kddddddddk.', '.khhHhhhhhk.', '.khhHhhhHhk.', '.khhhhhhHhk.', '.khHhhhhhhk.', '.khHhhhHhhk.', '..kkkkkkkk..', '............'] },
+  planks: { block: true, name: 'PLANKS', art: ['............', 'kkkkkkkkkkkk', 'kdddddkddddk', 'kdddddkddddk', 'kkkkkkkkkkkk', 'kddkdddddddk', 'kddkdddddddk', 'kkkkkkkkkkkk', 'kddddddkdddk', 'kddddddkdddk', 'kkkkkkkkkkkk', '............'] },
+  table: { block: true, name: 'CRAFTING TABLE', art: ['kkkkkkkkkkkk', 'kssHssssHssk', 'kHHHHHHHHHHk', 'kkkkkkkkkkkk', 'khhhhhhhhhhk', 'khmmmhhyyyhk', 'khmMmhhhyhhk', 'khhMhhhhyhhk', 'khhMhhhhyhhk', 'khhhhhhhhhhk', 'khHkkkkkkHhk', 'kkkk....kkkk'] }
+};
+// Block icons for dug materials, and tool icons in wood, stone and iron colors
+const lump = (base, dot) => ({ art: ['............', '.kkkkkkkkkk.', '.kaaaaaaaak.', '.kabbaaaaak.', '.kabbaaabak.', '.kaaaaaaaak.', '.kaaabbaaak.', '.kaaabbaaak.', '.kabaaaabbk.', '.kaaaaaabbk.', '.kkkkkkkkkk.', '............'], pal: { a: base, b: dot } });
+const PICK = ['............', '...kkkkkk...', '..kaaaaaak..', '.kakkhhkkak.', '.kk..hh..kk.', '.....hh.....', '.....hh.....', '.....hh.....', '.....hh.....', '.....hh.....', '.....HH.....', '............'];
+const SWORD = ['.........kk.', '........kaak', '.......kaaak', '......kaaak.', '.....kaaak..', '.k..kaaak...', 'khkkaaak....', '.khhaak.....', '..khhk......', '.kHkhhk.....', 'kHk..kk.....', '.k..........'];
+const AXE = ['............', '....kkkk....', '...kaaaak...', '..kaaaahhk..', '..kaaaahh...', '...kkaahh...', '.....khh....', '.....hh.....', '....hh......', '...hh.......', '..HH........', '............'];
+Object.assign(ITEMS, {
+  dirt: { block: true, name: 'DIRT', ...lump('#8a5a34', '#5a3822') },
+  stone: { block: true, name: 'STONE', ...lump('#8b90a3', '#6b6f80') },
+  coal: { block: true, name: 'COAL', ...lump('#6b6f80', '#17141f') },
+  iron: { block: true, name: 'IRON', ...lump('#8b90a3', '#f2b880') },
+  crystal: { block: true, name: 'CRYSTAL', ...lump('#3a3654', '#5ff0ff') },
+  wpick: { name: 'WOOD PICKAXE', art: PICK, pal: { a: '#c9925a' } },
+  spick: { name: 'STONE PICKAXE', art: PICK, pal: { a: '#9aa5b8' } },
+  ipick: { name: 'IRON PICKAXE', art: PICK, pal: { a: '#e8f0ff' } },
+  wsword: { name: 'WOOD SWORD', art: SWORD, pal: { a: '#c9925a' } },
+  ssword: { name: 'STONE SWORD', art: SWORD, pal: { a: '#9aa5b8' } },
+  axe: { name: 'STONE AXE', art: AXE, pal: { a: '#9aa5b8' } }
+});
+// cells: recipes that fit the 2x2 grid. bench: needs a crafting table nearby
+const RECIPES = [
+  { need: { log: 1 }, cells: 1, out: 'planks', n: 4 },
+  { need: { planks: 4 }, cells: 4, out: 'table', n: 1 },
+  { need: { planks: 5 }, out: 'wpick', n: 1, bench: true },
+  { need: { planks: 4 }, out: 'wsword', n: 1, bench: true },
+  { need: { stone: 3, planks: 2 }, out: 'spick', n: 1, bench: true },
+  { need: { stone: 2, planks: 1 }, out: 'ssword', n: 1, bench: true },
+  { need: { stone: 3, planks: 2, coal: 1 }, out: 'axe', n: 1, bench: true },
+  { need: { iron: 3, coal: 2, planks: 2 }, out: 'ipick', n: 1, bench: true }
+];
+
+// Slots 0-8 are the hotbar, 9-35 are the bag
+const Inv = {
+  clean() {
+    const old = Array.isArray(Save.data.inv) ? Save.data.inv : [];
+    Save.data.inv = Array.from({ length: 36 }, (_, i) => {
+      const s = old[i];
+      return s && Object.prototype.hasOwnProperty.call(ITEMS, s.id) && s.n > 0 ? { id: s.id, n: Math.min(64, s.n | 0) } : null;
+    });
+    return Save.data.inv;
+  },
+  count(id) { return this.clean().reduce((sum, s) => sum + (s && s.id === id ? s.n : 0), 0); },
+  add(id, n) {
+    const slots = this.clean();
+    for (const s of slots) if (n && s && s.id === id) { const take = Math.min(n, 64 - s.n); s.n += take; n -= take; }
+    for (let i = 0; i < 36 && n; i++) if (!slots[i]) { const take = Math.min(n, 64); slots[i] = { id, n: take }; n -= take; }
+    Save.store();
+    return n;
+  },
+  remove(id, n) {
+    if (this.count(id) < n) return false;
+    const slots = Save.data.inv;
+    for (let i = 35; i >= 0 && n; i--) if (slots[i] && slots[i].id === id) {
+      const take = Math.min(n, slots[i].n);
+      slots[i].n -= take; n -= take;
+      if (!slots[i].n) slots[i] = null;
+    }
+    Save.store();
+    return true;
+  },
+  // The item the PLACE button uses
+  hand() {
+    const slots = this.clean(), ok = x => x && ITEMS[x.id].block;
+    return ok(slots[Save.data.hand]) ? slots[Save.data.hand] : slots.slice(0, 9).find(ok) || null;
   }
 };
 </script>
@@ -274,12 +430,55 @@ function makeSprite(rows, extra) {
 }
 const Sprites = {};
 function buildSprite(name) { Sprites[name] = makeSprite(ART[name]); }
+// Leg positions for the animations: a = leg, z = boot
+const LEGS = {
+  pass: ['.....kaaaak.....', '.....kaaak......', '.....kzzzkk.....'],
+  half: ['....kaak.kaak...', '...kaak...kaak..', '...kzzk...kzzzk.'],
+  wide: ['...kaak..kaak...', '..kzzk....kzzk..', '..kkk.....kkkk..'],
+  kick: ['..kaaakkaak.....', 'kzzaak..kzzzk...', 'kkk.....kkkkk...'],
+  tuck: ['...kaakkaaak....', '....kzzk.kzzk...', '................']
+};
+const SHIELD = ['.kkkk.', 'kwwmmk', 'kwrrmk', 'kmrrMk', 'kmmmMk', '.kmMk.', '..kk..'];
+
+// One frame: head and body can be nudged for breathing, leaning and bouncing
+function heroFrame(skin, girl, head, body, f) {
+  const colors = SKINS[skin], c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = 16; c.height = 17;
+  const rows = body[f.body || 'idle'].slice();
+  if (f.legs) {
+    const [a, z] = skin === 'knight' ? ['m', 'M'] : girl ? ['s', 'w'] : ['H', 'H'];
+    LEGS[f.legs].forEach((row, i) => rows[5 + i] = row.replace(/a/g, a).replace(/z/g, z));
+  }
+  const up = f.up || 0;
+  x.drawImage(makeSprite(rows.slice(0, 5), colors), f.bx || 0, 9 - up);
+  x.drawImage(makeSprite(rows.slice(5), colors), 0, 14 - up);
+  x.drawImage(makeSprite(head, colors), f.hx || 0, (f.hy || 0) - up);
+  if (skin === 'knight' && f.body !== 'punch') x.drawImage(makeSprite(SHIELD), 10, 9 - up + (f.hy || 0));
+  return c;
+}
+const FRAMES = {
+  idle: {}, idle1: { hy: 1 },
+  walk0: { legs: 'half' }, walk1: { legs: 'pass', up: 1 }, walk2: { legs: 'wide' }, walk3: { legs: 'pass', up: 1 },
+  run0: { legs: 'wide', hx: 1, bx: 1 }, run1: { legs: 'half', hx: 1, bx: 1, up: 1 }, run2: { legs: 'pass', hx: 1, bx: 1, up: 2 }, run3: { legs: 'half', hx: 1, bx: 1, up: 1 },
+  jump: { legs: 'tuck', up: 1 }, fall: { legs: 'half', hy: -1 },
+  punch0: { hx: -1, bx: -1, legs: 'half' }, punch: { body: 'punch', hx: 1 },
+  dash: { legs: 'kick', hx: 1, bx: 1, hy: 2 }, roll: { legs: 'tuck', hy: 2 },
+  hurt: { legs: 'half', hx: -1, hy: 1 }
+};
 function buildHero(skin) {
   for (const gender of ['boy', 'girl']) {
     const girl = gender === 'girl';
     const { head = girl ? GIRL_HEAD : HEAD, body = girl ? GIRL : HERO } = SKINS[skin];
-    for (const pose in body) Sprites[gender + '_' + skin + '_' + pose] = makeSprite(head.concat(body[pose]), SKINS[skin]);
+    for (const name in FRAMES) Sprites[gender + '_' + skin + '_' + name] = heroFrame(skin, girl, head, body, FRAMES[name]);
   }
+}
+// Which frame of an animation to show at a given time
+function animFrame(anim, time) {
+  if (anim === 'idle') return Math.floor(time * 2) % 2 ? 'idle1' : 'idle';
+  if (anim === 'walk') return 'walk' + Math.floor(time * 7) % 4;
+  if (anim === 'run') return 'run' + Math.floor(time * 12) % 4;
+  if (anim === 'punch') return time % .7 < .08 ? 'punch0' : time % .7 < .3 ? 'punch' : 'idle';
+  return time % .9 < .25 ? 'dash' : 'roll';
 }
 </script>
 <script>
@@ -296,8 +495,9 @@ const THEMES = {
 // Open World: places you can teleport to, and the monsters that live there
 const WORLD = {
   theme: 'forest', len: 3400, pits: [],
-  plats: [[1500, 125, 80], [1800, 105, 90], [2250, 135, 50], [2350, 135, 50], [2850, 120, 90], [3100, 95, 80]],
+  plats: [[2250, 135, 50], [2350, 135, 50], [2850, 120, 90]],
   places: [['Town', 40], ['Farm', 660], ['Forest', 1360], ['Lake', 2160], ['Cave', 2680]],
+  trees: [450, 530, 600, 1270, 1330, 1440, 1520, 1610, 1690, 1760, 1860, 1940, 2030, 2100, 2560, 2620],
   enemies: [['slime', 1500], ['slime', 1700], ['slime', 1950], ['bat', 2800], ['bot', 2950], ['bat', 3100], ['bot', 3250]]
 };
 const STAGES = [
@@ -335,7 +535,7 @@ const TYPES = {
   bat: { w: 14, h: 8, hp: 2, speed: 48, coin: 10, fly: true },
   boss: { w: 32, h: 32, hp: 24, speed: 40, coin: 100 }
 };
-const keys = { L: 0, R: 0, J: 0, P: 0, D: 0 };
+const keys = { L: 0, R: 0, J: 0, P: 0, D: 0, S: 0 };
 const Game = { running: false, level: null };
 
 function makeEnemy(type, x, hp) {
@@ -359,21 +559,34 @@ Game.start = function (mode, index, roster, me) {
   this.diff = this.online ? 1 : Save.data.difficulty;
   this.players = (roster || [myInfo()]).map((info, i) => {
     const maxHp = 4 + info.hp + (this.diff === 0 ? 2 : 0);
-    return { info, keys: i === this.me ? keys : { L: 0, R: 0, J: 0, P: 0, D: 0 }, maxHp, hp: maxHp, x: 30, y: GY - 16, w: 10, h: 16,
+    return { info, keys: i === this.me ? keys : { L: 0, R: 0, J: 0, P: 0, D: 0, S: 0 }, tools: { pick: 0, sword: 0, axe: 0 }, maxHp, hp: maxHp, x: 30, y: GY - 16, w: 10, h: 16,
       vx: 0, vy: 0, dir: 1, atk: 0, cool: 0, dash: 0, dashCool: 0, inv: 0, jumps: 0, ground: false, safe: 30, dead: 0 };
   });
   this.p = this.players[this.me];
+  this.note = null;
   this.loadArea();
   this.running = true;
 };
 
 Game.loadArea = function () {
   this.crops = [];
+  this.trees = [];
+  this.blocks = [];
+  this.blockVer = 0;
+  this.area = -1;
+  this.dug = new Set();
+  this.dugVer = 0;
+  this.cracks = {};
+  this.camY = 0;
   if (this.mode === 'world') {
     this.level = WORLD;
     this.enemies = WORLD.enemies.map(([t, x]) => makeEnemy(t, x));
     for (let i = 0; i < 14; i++) this.crops.push({ x: 750 + i * 34, t: i % 2 ? 20 : 8 });
     this.spawn = 20;
+    this.trees = WORLD.trees.map(x => ({ x, hp: 4, t: 0, hit: 0 }));
+    if (Net.role !== 'client') this.dug = new Set((Save.data.dug || []).filter(k => typeof k === 'string'));
+    // your own world keeps the blocks you placed
+    if (Net.role !== 'client') this.blocks = (Save.data.blocks || []).filter(b => b && ITEMS[b.id] && isFinite(b.x) && isFinite(b.y)).slice(0, 120).map(b => ({ x: b.x, y: b.y, id: b.id, hp: 3 }));
   } else if (this.mode === 'stage') {
     const s = STAGES[this.index];
     this.level = s;
@@ -392,6 +605,8 @@ Game.loadArea = function () {
   for (const [x, w] of L.pits) { this.solids.push({ x: start, y: GY, w: x - start, ground: true }); start = x + w; }
   this.solids.push({ x: start, y: GY, w: L.len - start + 400, ground: true });
   for (const [x, y, w] of L.plats) this.solids.push({ x, y, w });
+  this.base = this.solids;
+  this.rebuild();
   this.coins = [];
   if (this.mode === 'stage') {
     for (const [x, y, w] of L.plats) for (let i = 1; i < 4; i++) this.coins.push({ x: x + w * i / 4, y: y - 10 });
@@ -399,9 +614,70 @@ Game.loadArea = function () {
   }
   this.parts = []; this.cam = 0; this.shake = 0;
   this.players.forEach((p, i) => Object.assign(p, { x: 30 + i * 6, y: GY - 16, vy: 0, safe: 30, inv: 1 }));
+  if (this.mode === 'world') for (const e of this.enemies) if (!TYPES[e.type].fly) e.y = surfaceY(e.x) - e.h;
+};
+
+// Placed blocks can be stood on
+Game.rebuild = function () {
+  this.solids = this.base.concat(this.blocks.map(b => ({ x: b.x, y: b.y, w: 16 })));
+};
+Game.blocksChanged = function () {
+  this.blockVer++;
+  this.rebuild();
+  if (Net.role !== 'client') { Save.data.blocks = this.blocks.map(({ x, y, id }) => ({ x, y, id })); Save.store(); }
+};
+Game.place = function (p, id) {
+  if (this.mode !== 'world' || p.dead > 0 || !ITEMS[id] || !ITEMS[id].block || this.blocks.length >= 120) return false;
+  const x = p.dir > 0 ? Math.ceil((p.x + p.w + 1) / 16) * 16 : Math.floor((p.x - 1) / 16) * 16 - 16;
+  if (x < 0 || x > this.level.len - 16) return false;
+  // start at the player's feet, drop to the floor, or stack a little higher
+  const c = x / TS;
+  let r = Math.floor((p.y + p.h - 1 - GY) / TS);
+  if (Terrain.solid(c, r)) { for (let n = 0; n < 3 && Terrain.solid(c, r); n++) r--; }
+  else for (let n = 0; n < 6 && !Terrain.solid(c, r + 1); n++) r++;
+  const y = GY + r * TS;
+  if (Terrain.solid(c, r) || this.players.some(o => overlap(o, { x, y, w: 16, h: 16 }))) return false;
+  this.blocks.push({ x, y, id, hp: 3 });
+  this.blocksChanged();
+  return true;
+};
+// Items go to the player who earned them, on their own phone
+Game.give = function (p, id, n) {
+  if (p === this.p) this.got(id, n);
+  else { const c = Net.conns[this.players.indexOf(p) - 1]; if (c) c.send({ t: 'loot', id, n }); }
+};
+Game.got = function (id, n) {
+  const left = Inv.add(id, n);
+  this.note = { text: left ? 'INVENTORY FULL' : '+' + n + ' ' + ITEMS[id].name, t: 1.5 };
+};
+Game.chop = function (p, box) {
+  const tree = this.trees.find(t => t.hp > 0 && overlap(box, { x: t.x - 5, y: surfaceY(t.x) - 40, w: 10, h: 58 }));
+  if (tree) {
+    tree.hp = Math.max(0, tree.hp - 1 - p.tools.axe); tree.hit = .2;
+    this.burst(tree.x, surfaceY(tree.x) - 12, '#a9743f', 5);
+    if (!tree.hp) { tree.t = 30; this.burst(tree.x, surfaceY(tree.x) - 35, '#63c74d', 14); this.give(p, 'log', 3); }
+    return;
+  }
+  const block = this.blocks.find(b => overlap(box, { x: b.x, y: b.y, w: 16, h: 16 }));
+  if (!block) {
+    // nothing else in reach: dig the ground in front, at head or foot level
+    const c = colOf(p.dir > 0 ? p.x + p.w + 5 : p.x - 5);
+    for (const y of [p.y + 12, p.y + 3]) {
+      const r = Math.floor((y - GY) / TS);
+      if (Terrain.at(c, r)) { Terrain.dig(p, c, r); break; }
+    }
+    return;
+  }
+  block.hp--;
+  this.burst(block.x + 8, block.y + 8, '#d9a066', 5);
+  if (block.hp > 0) return;
+  this.blocks.splice(this.blocks.indexOf(block), 1);
+  this.blocksChanged();
+  this.give(p, block.id, 1);
 };
 
 Game.body = function (o, dt) {
+  if (this.mode === 'world') return Terrain.move(o, dt);
   o.vy += 700 * dt;
   o.x = Math.max(0, Math.min(o.x + o.vx * dt, this.level.len - o.w));
   const bottom = o.y + o.h;
@@ -458,18 +734,19 @@ Game.reward = function (won, coins) {
 Game.teleport = function (p, i) {
   const place = WORLD.places[i];
   if (this.mode !== 'world' || !place || this.time < (p.tpAt || 0)) return false;
-  Object.assign(p, { x: place[1], y: GY - 16, vy: 0, safe: place[1], inv: 1.5, tpAt: this.time + 60 });
+  Object.assign(p, { x: place[1], y: surfaceY(place[1]) - 16, vy: 0, safe: place[1], inv: 1.5, tpAt: this.time + 60 });
   return true;
 };
 
 Game.follow = function () {
   this.cam = Math.max(0, Math.min(this.p.x - VW * .4, this.level.len - VW));
+  this.camY = this.mode === 'world' ? Math.round(this.p.y + this.p.h - GY) : 0;
 };
 
 Game.movePlayer = function (p, dt) {
   if (p.dead > 0) {
     p.dead -= dt;
-    if (p.dead <= 0) Object.assign(p, { dead: 0, hp: p.maxHp, x: p.safe, y: 40, vy: 0, inv: 2 });
+    if (p.dead <= 0) Object.assign(p, { dead: 0, hp: p.maxHp, x: p.safe, y: this.mode === 'world' ? surfaceY(p.safe) - 40 : 40, vy: 0, inv: 2 });
     return;
   }
   const k = p.keys;
@@ -495,26 +772,38 @@ Game.movePlayer = function (p, dt) {
       p.atk = .15; p.cool = .28;
       if (p === this.p) Sfx.play('punch');
       const box = { x: p.dir > 0 ? p.x + p.w - 2 : p.x - 16, y: p.y, w: 18, h: p.h };
+      if (this.mode === 'world') this.chop(p, box);
       for (const c of this.crops) if (c.t >= 20 && overlap(box, { x: c.x, y: GY - 14, w: 10, h: 14 })) {
         c.t = 0; this.earned += 3; this.burst(c.x + 5, GY - 10, '#ffd23f', 6); Sfx.play('coin');
       }
       for (const e of this.enemies) if (overlap(box, e)) {
-        e.hp -= 1 + p.info.power;
+        e.hp -= 1 + p.info.power + p.tools.sword;
         e.hit = .25; e.vx = p.dir * (e.type === 'boss' ? 30 : 120); e.vy = e.type === 'boss' ? e.vy : -90;
         this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffd23f', 6); this.shake = .08;
       }
     }
   }
+  // the down button digs under your feet
+  if (k.S === 1) {
+    k.S = 2;
+    if (this.mode === 'world' && p.cool <= 0 && p.ground) {
+      p.atk = .15; p.cool = .25;
+      const r = Math.floor((p.y + p.h + 1 - GY) / TS), mid = colOf(p.x + p.w / 2);
+      const c = [mid, colOf(p.x), colOf(p.x + p.w - 1)].find(n => Terrain.at(n, r));
+      if (c !== undefined) { if (p === this.p) Sfx.play('punch'); Terrain.dig(p, c, r); }
+    }
+  }
   this.body(p, dt);
   if (p.ground) p.jumps = 0;
   p.atk -= dt; p.cool -= dt; p.inv -= dt;
-  if (p.y > VH + 30) { p.x = p.safe; p.y = 40; p.vy = 0; p.inv = 0; this.hurt(p, p.x); }
+  if (this.mode !== 'world' && p.y > VH + 30) { p.x = p.safe; p.y = 40; p.vy = 0; p.inv = 0; this.hurt(p, p.x); }
 };
 
 Game.update = function (dt) {
   const L = this.level;
   this.time += dt;
   this.shake -= dt;
+  this.p.tools = this.mode === 'world' ? toolLevels() : { pick: 0, sword: 0, axe: 0 };
   for (const p of this.players) { this.movePlayer(p, dt); if (!this.running) return; }
   const alive = this.players.filter(p => p.dead <= 0);
 
@@ -528,7 +817,7 @@ Game.update = function (dt) {
     e.hit -= dt;
     if (e.hit <= 0) e.vx = near ? Math.sign(dx) * speed : Math.sin(this.time + e.seed) * 15;
     if (t.fly) {
-      const goal = near ? target.y + 2 : GY - 45 + Math.sin(this.time * 3 + e.seed) * 8;
+      const goal = near ? target.y + 2 : (this.mode === 'world' ? surfaceY(e.x) : GY) - 45 + Math.sin(this.time * 3 + e.seed) * 8;
       e.x += e.vx * dt;
       e.y += Math.sign(goal - e.y) * Math.min(Math.abs(goal - e.y), 30 * dt);
     } else {
@@ -538,7 +827,9 @@ Game.update = function (dt) {
       } else if (e.ground && e.hit <= 0) {
         // Walking enemies stop at ledges
         const ahead = e.x + (e.vx > 0 ? e.w + 3 : -3);
-        if (!this.solids.some(s => ahead > s.x && ahead < s.x + s.w && Math.abs(s.y - e.y - e.h) < 2)) e.vx = 0;
+        const floor = this.mode === 'world' ? Terrain.solid(colOf(ahead), Math.floor((e.y + e.h + 2 - GY) / TS))
+          : this.solids.some(s => ahead > s.x && ahead < s.x + s.w && Math.abs(s.y - e.y - e.h) < 2);
+        if (!floor) e.vx = 0;
       }
       this.body(e, dt);
     }
@@ -549,7 +840,7 @@ Game.update = function (dt) {
     }
   }
   this.enemies = this.enemies.filter(e => {
-    if (e.hp > 0 && e.y < VH + 60) return true;
+    if (e.hp > 0 && e.y < (this.mode === 'world' ? GY + BOTTOM * TS : VH + 60)) return true;
     this.earned += TYPES[e.type].coin;
     this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffffff', 12);
     Sfx.play('kill');
@@ -566,12 +857,20 @@ Game.update = function (dt) {
 
   if (this.mode === 'world') {
     for (const c of this.crops) c.t = Math.min(20, c.t + dt);
+    for (const t of this.trees) {
+      t.hit -= dt;
+      if (t.hp <= 0 && (t.t -= dt) <= 0 && !this.players.some(p => Math.abs(p.x - t.x) < 30)) t.hp = 4;
+    }
     this.spawn -= dt;
     if (this.spawn <= 0) {
       // bring back defeated monsters, away from players
       this.spawn = 20;
       for (const [type, x] of WORLD.enemies) {
-        if (!this.enemies.some(e => e.seed === x) && !this.players.some(p => Math.abs(p.x - x) < 250)) this.enemies.push(makeEnemy(type, x));
+        if (!this.enemies.some(e => e.seed === x) && !this.players.some(p => Math.abs(p.x - x) < 250)) {
+          const e = makeEnemy(type, x);
+          if (!TYPES[type].fly) e.y = surfaceY(x) - e.h;
+          this.enemies.push(e);
+        }
       }
     }
     return;
@@ -597,10 +896,9 @@ function sprite(img, x, y, flip, scale = 1) {
   g.restore();
 }
 function text(str, x, y, color, align = 'left') {
-  g.font = "8px 'Press Start 2P', monospace";
-  g.textAlign = align;
-  g.fillStyle = '#000'; g.fillText(str, x + 1, y + 1);
-  g.fillStyle = color; g.fillText(str, x, y);
+  const img = textImage(str, color);
+  const left = align === 'center' ? x - img.width / 2 : align === 'right' ? x - img.width : x - 1;
+  g.drawImage(img, Math.round(left), Math.round(y - 8));
 }
 
 function forest(cam) {
@@ -681,8 +979,10 @@ function worldScenery(cam, time, crops) {
     rect(2660, 54, 14, 60, '#4a3b52');
   }
   for (const [name, x] of WORLD.places) if (seen(x, 60)) {
-    rect(x + 20, GY - 18, 3, 18, '#5a3822'); rect(x + 4, GY - 29, 38, 12, '#e8c483');
-    g.font = "6px monospace"; g.textAlign = 'center'; g.fillStyle = '#1a1020'; g.fillText(name.toUpperCase(), x + 23, GY - 21);
+    const w = name.length * 6 + 8;
+    const base = surfaceY(x + 22);
+    rect(x + 21, base - 18, 3, 18, '#5a3822'); rect(x + 22 - w / 2, base - 30, w, 13, '#8a5a34');
+    text(name, x + 22, base - 20, '#ffe9b8', 'center');
   }
 }
 
@@ -694,6 +994,9 @@ Game.draw = function (time) {
   for (let i = 0; i < 12; i++) rect(0, i * cv.height / 12, VW, Math.ceil(cv.height / 12) + 1, i < 6 ? th.sky[0] : th.sky[1]);
   for (let x = 0; x < VW; x += 4) rect(x, cv.height / 2 - 2 + (x % 8 ? 2 : 0), 4, 2, th.sky[1]);
   g.translate(0, OY);
+  const camY = L && this.mode === 'world' ? this.camY : 0;
+  const world = !!L && this.mode === 'world';
+  g.translate(0, -camY);
   if (this.shake > 0 && Save.data.shake) g.translate(Math.round(Math.random() * 4 - 2), Math.round(Math.random() * 4 - 2));
   if (Save.data.graphics === 'low') { /* plain sky */ }
   else if (th.deco === 'forest') forest(cam);
@@ -714,7 +1017,8 @@ Game.draw = function (time) {
   }
   g.translate(-cam, 0);
   const pattern = groundPattern(L.theme);
-  for (const s of this.solids) {
+  if (world) Terrain.draw(cam, camY - OY - 4, cv.height + 8);
+  else for (const s of this.solids) {
     // only draw what is on screen
     if (s.x > cam + VW || s.x + s.w < cam) continue;
     const h = s.ground ? cv.height : 8, from = Math.max(s.x, cam - 8), to = Math.min(s.x + s.w, cam + VW + 8);
@@ -723,7 +1027,28 @@ Game.draw = function (time) {
     rect(from, s.y, to - from, 4, th.top);
     for (let x = s.x + Math.floor((from - s.x) / 7) * 7; x < to - 2; x += 7) rect(x, s.y + 4, 2, 2, th.top);
   }
-  if (this.mode === 'world') worldScenery(cam, time, this.crops);
+  if (this.mode === 'world') {
+    for (const [x, y, w] of L.plats) { rect(x, y, w, 8, THEMES.forest.ground); rect(x, y, w, 4, THEMES.forest.top); }
+    worldScenery(cam, time, this.crops);
+    // round-leaf trees can be chopped
+    for (const t of this.trees) {
+      if (t.x < cam - 30 || t.x > cam + VW + 30) continue;
+      const GY = surfaceY(t.x);
+      if (t.hp <= 0) { rect(t.x - 5, GY - 6, 10, 6, '#5a3822'); rect(t.x - 4, GY - 6, 8, 2, '#d9a066'); continue; }
+      const x = t.x + (t.hit > 0 ? (Math.floor(time * 40) % 2) * 2 - 1 : 0);
+      rect(x - 5, GY - 30, 10, 30, '#1a1020'); rect(x - 4, GY - 30, 8, 30, '#8a5a34'); rect(x - 2, GY - 30, 2, 30, '#a9743f');
+      for (const [dx, dy, w, h] of [[-13, -52, 26, 8], [-19, -45, 38, 16], [-14, -30, 28, 6]]) rect(x + dx - 1, GY + dy - 1, w + 2, h + 2, '#1a1020');
+      for (const [dx, dy, w, h] of [[-13, -52, 26, 8], [-19, -45, 38, 16], [-14, -30, 28, 6]]) rect(x + dx, GY + dy, w, h, '#3f9b3a');
+      for (const [dx, dy] of [[-9, -49], [4, -42], [-14, -38], [8, -33]]) rect(x + dx, GY + dy, 6, 3, '#8bd35a');
+      for (let i = 0; i < 4 - t.hp; i++) rect(x - 4, GY - 8 - i * 5, 5, 2, '#f2d3a0');
+    }
+    for (const b of this.blocks) {
+      if (b.x < cam - 16 || b.x > cam + VW) continue;
+      if (!cache['item' + b.id]) cache['item' + b.id] = makeSprite(ITEMS[b.id].art, ITEMS[b.id].pal);
+      g.drawImage(cache['item' + b.id], b.x, b.y, 16, 16);
+      for (let i = 0; i < 3 - (b.hp === undefined ? 3 : b.hp); i++) rect(b.x + 4 + i * 4, b.y + 4 + i * 3, 2, 6, '#1a1020');
+    }
+  }
   const gx = L.len - 24;
   if (this.mode === 'world') { /* no goal */ }
   else if (this.mode === 'stage') { rect(gx, GY - 50, 2, 50, '#eee'); rect(gx + 2, GY - 50, 18, 12, '#e43b44'); }
@@ -743,14 +1068,28 @@ Game.draw = function (time) {
   }
   for (const p of this.players) {
     if (p.dead > 0 || (p.dash <= 0 && p.inv > 0 && Math.floor(time * 14) % 2)) continue;
-    const pose = p.atk > 0 ? 'punch' : !p.ground ? 'run1' : p.vx ? (Math.floor(time * 9) % 2 ? 'run1' : 'run2') : 'idle';
+    // walking turns into running after a moment
+    if (!p.vx) p.since = null;
+    else if (p.since == null) p.since = time;
+    const running = p.since != null && time - p.since > .45;
+    const pose = p.dash > 0 ? (p.dash > .18 ? 'dash' : 'roll') : p.atk > 0 ? (p.atk > .11 ? 'punch0' : 'punch')
+      : p.inv > 1 && p.hp < p.maxHp && p.vy < 0 ? 'hurt' : !p.ground ? (p.vy > 0 ? 'fall' : 'jump')
+      : animFrame(!p.vx ? 'idle' : running ? 'run' : 'walk', time);
+    // dust behind a running hero
+    if (running && p.ground && p.dash <= 0) for (let i = 1; i < 4; i++) {
+      const age = (time * 4 + i / 3) % 1;
+      rect(p.x + p.w / 2 - p.dir * (6 + age * 10), p.y + p.h - 2 - age * 4, 2, 2, age > .5 ? '#ffffff55' : '#ffffffaa');
+    }
     const img = Sprites[p.info.gender + '_' + p.info.skin + '_' + pose];
     if (p.dash > 0) {
       // spin the hero and leave a trail
       for (let i = 1; i < 4; i++) rect(p.x + p.w / 2 - p.dir * i * 9, p.y + 6 + i, 6 - i, 2, '#ffffff99');
+      // fading copies of the hero follow the dash
+      for (let i = 3; i > 0; i--) { g.globalAlpha = .4 - i * .1; sprite(Sprites[p.info.gender + '_' + p.info.skin + '_dash'], p.x - 3 - p.dir * i * 10, p.y + p.h - 17, p.dir < 0); }
+      g.globalAlpha = 1;
       g.save();
       g.translate(Math.round(p.x + p.w / 2), Math.round(p.y + p.h / 2 + 2));
-      g.rotate(p.dir * (1 - p.dash / .25) * Math.PI * 2);
+      g.rotate(p.dir * Math.max(0, 1 - p.dash / .18) * Math.PI * 2);
       g.scale(p.dir, .8);
       g.drawImage(img, -8, -9);
       g.restore();
@@ -772,9 +1111,164 @@ Game.draw = function (time) {
   text('COINS ' + this.earned, VW - 6, 14, '#ffd23f', 'right');
   const where = this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : this.mode === 'world' ? 'OPEN WORLD' : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length;
   text(where, 6, 40, '#fff');
+  if (this.mode === 'world' && camY >= TS) text('DEPTH ' + Math.floor(camY / TS), 6, 52, '#5ff0ff');
+  if (this.mode === 'world') {
+    // announce each new area for three seconds
+    let area = 0;
+    WORLD.places.forEach(([, x], i) => { if (p.x >= x - 30) area = i; });
+    if (p.y > GY + 40) area = 5;
+    if (area !== this.area) { this.area = area; this.areaAt = time; }
+    const age = time - this.areaAt;
+    if (age < 3) {
+      g.globalAlpha = Math.max(0, Math.min(1, age / .6, (3 - age) / .6));
+      text('YOU ARE NOW ENTERING', VW / 2, 56, '#ffffff', 'center');
+      const img = textImage('THE ' + (area === 5 ? 'MINES' : WORLD.places[area][0]), '#ffd23f');
+      g.drawImage(img, Math.round(VW / 2 - img.width), 60, img.width * 2, img.height * 2);
+      g.globalAlpha = 1;
+    }
+  }
+  if (this.note && this.note.t > 0) {
+    this.note.t -= 1 / 60;
+    text(this.note.text, VW / 2, 92, '#9fff7a', 'center');
+  }
   if (p.dead > 0) text('RESPAWNING...', VW / 2, 60, '#fff', 'center');
   if (this.mode === 'dungeon' && !this.enemies.length) text('GO TO THE DOOR >', VW / 2, 45, '#ffd23f', 'center');
 };
+</script>
+<script>
+// Open World terrain: hills, mountains and ground you can dig
+const TS = 16, BOTTOM = 40;
+const COLS = Math.ceil(WORLD.len / TS) + 1;
+// name, color, speckle, hits needed, pickaxe level needed
+const TILES = {
+  1: { drop: 'dirt', color: '#5a3822', dot: '#8a5a34', hp: 2, tier: 0 },
+  2: { drop: 'dirt', color: '#5a3822', dot: '#3d2416', hp: 2, tier: 0 },
+  3: { drop: 'stone', color: '#6b6f80', dot: '#8b90a3', hp: 5, tier: 0 },
+  4: { drop: 'coal', color: '#6b6f80', dot: '#17141f', hp: 6, tier: 0 },
+  5: { drop: 'iron', color: '#6b6f80', dot: '#f2b880', hp: 8, tier: 2 },
+  6: { drop: 'crystal', color: '#3a3654', dot: '#5ff0ff', hp: 10, tier: 3 },
+  9: { color: '#17141f', dot: '#3a3344', hp: Infinity, tier: 9 }
+};
+// How many tiles the land rises in each column (towns, farm and lake stay flat)
+const HEIGHTS = (() => {
+  const h = Array(COLS).fill(0);
+  const hill = (from, to, top) => {
+    for (let c = from; c <= to; c++) h[c] = Math.max(0, Math.min(top, c - from + 1, to - c + 1));
+  };
+  hill(79, 104, 6);
+  hill(106, 134, 8);
+  hill(185, 212, 4);
+  return h;
+})();
+const colOf = x => Math.floor(x / TS);
+const surfaceY = x => GY - (HEIGHTS[Math.max(0, Math.min(COLS - 1, colOf(x)))] || 0) * TS;
+const rnd = (c, r) => { const n = Math.sin(c * 127.1 + r * 311.7) * 43758.5453; return n - Math.floor(n); };
+
+const Terrain = {
+  // The same world is generated on every phone; only dug tiles are saved and shared
+  made(c, r) {
+    if (c < 0 || c >= COLS) return 9;
+    const top = -HEIGHTS[c];
+    if (r < top) return 0;
+    if (r >= BOTTOM) return 9;
+    if (r === top) return top < -4 ? 3 : 1;
+    // caves under the Cave area and deep tunnels
+    if (c > 168 && c < 208 && r >= 4 && r <= 9 && Math.sin(c / 4) * 2 + 6.5 > r - 1 && Math.sin(c / 3) * 2 + 4 < r + 1) return 0;
+    if (r > 14 && Math.sin(c / 6 + r / 2) + Math.sin(c / 11 - r / 3) > 1.55) return 0;
+    if (r < top + 4) return 2;
+    const n = rnd(c, r);
+    if (r >= 26 && n < .05) return 6;
+    if (r >= 8 && n < .12) return 5;
+    if (n < .22) return 4;
+    return 3;
+  },
+  at(c, r) { return Game.dug.has(c + ',' + r) ? 0 : this.made(c, r); },
+  solid(c, r) {
+    if (this.at(c, r)) return true;
+    return Game.blocks.some(b => b.x === c * TS && b.y === GY + r * TS);
+  },
+  hits(o) {
+    for (let c = colOf(o.x); c <= colOf(o.x + o.w - .01); c++) {
+      for (let r = Math.floor((o.y - GY) / TS); r <= Math.floor((o.y + o.h - .01 - GY) / TS); r++) if (this.solid(c, r)) return { c, r };
+    }
+    return null;
+  },
+  // Walls, floors and ceilings for anything that moves in the Open World
+  move(o, dt) {
+    o.vy = Math.min(420, o.vy + 700 * dt);
+    const oldX = o.x;
+    o.x = Math.max(0, Math.min(o.x + o.vx * dt, WORLD.len - o.w));
+    const wall = this.hits(o);
+    if (wall) {
+      // walk up single steps without jumping
+      const up = { x: o.x, y: GY + wall.r * TS - o.h, w: o.w, h: o.h };
+      if (o.ground && o.y + o.h - (GY + wall.r * TS) <= TS + .1 && !this.hits(up)) o.y = up.y;
+      else o.x = oldX;
+    }
+    o.y += o.vy * dt;
+    o.ground = false;
+    const hit = this.hits(o);
+    if (!hit) return;
+    if (o.vy > 0) {
+      o.y = GY + Math.floor((o.y + o.h - .01 - GY) / TS) * TS - o.h;
+      o.ground = true;
+    } else o.y = GY + (Math.floor((o.y - GY) / TS) + 1) * TS;
+    o.vy = 0;
+  },
+  // The best pickaxe, sword or axe in a player's bag is used automatically
+  dig(p, c, r) {
+    const type = this.at(c, r), t = TILES[type];
+    if (!t || type === 9) return;
+    const pick = p.tools.pick;
+    if (pick < t.tier) {
+      if (p === Game.p) Game.note = { text: t.tier === 2 ? 'NEED STONE PICKAXE' : 'NEED IRON PICKAXE', t: 1.2 };
+      return;
+    }
+    const key = c + ',' + r, x = c * TS + 8, y = GY + r * TS + 8;
+    Game.cracks[key] = (Game.cracks[key] || 0) + [1, 2, 3, 5][pick];
+    Game.burst(x, y, t.dot, 4);
+    if (Game.cracks[key] < t.hp) return;
+    delete Game.cracks[key];
+    Game.dug.add(key);
+    Game.dugVer++;
+    if (Net.role !== 'client') { Save.data.dug = [...Game.dug].slice(-6000); Save.store(); }
+    Game.burst(x, y, t.color, 10);
+    Game.give(p, t.drop, 1);
+  },
+  draw(cam, top, height) {
+    for (let c = colOf(cam); c <= colOf(cam + VW); c++) {
+      for (let r = Math.floor((top - GY) / TS); r <= Math.floor((top + height - GY) / TS); r++) {
+        const x = c * TS, y = GY + r * TS;
+        // dark wall behind everything underground
+        if (r >= -HEIGHTS[c]) rect(x, y, TS, TS, '#251a2b');
+        const type = this.at(c, r);
+        if (!type) continue;
+        if (!cache['tile' + type]) {
+          const img = document.createElement('canvas'), q = img.getContext('2d'), t = TILES[type];
+          img.width = img.height = TS;
+          q.fillStyle = t.color; q.fillRect(0, 0, TS, TS);
+          q.fillStyle = t.dot;
+          for (const [dx, dy, w] of [[2, 3, 4], [10, 6, 3], [5, 11, 3], [12, 13, 2]]) q.fillRect(dx, dy, w, type > 3 && type < 9 ? w : 2);
+          q.fillStyle = '#00000030'; q.fillRect(0, TS - 1, TS, 1); q.fillRect(TS - 1, 0, 1, TS);
+          cache['tile' + type] = img;
+        }
+        g.drawImage(cache['tile' + type], x, y);
+        if (type === 1) { rect(x, y, TS, 4, THEMES.forest.top); rect(x + 3, y + 4, 2, 2, THEMES.forest.top); rect(x + 11, y + 4, 2, 2, THEMES.forest.top); }
+        const crack = Game.cracks[c + ',' + r];
+        if (crack) { g.fillStyle = 'rgba(0,0,0,' + Math.min(.6, crack / TILES[type].hp) + ')'; g.fillRect(x + 3, y + 3, 10, 10); }
+      }
+    }
+  }
+};
+// Tool levels from what the player carries: 0 none, 1 wood, 2 stone, 3 iron
+function toolLevels() {
+  const has = id => Inv.count(id) > 0;
+  return {
+    pick: has('ipick') ? 3 : has('spick') ? 2 : has('wpick') ? 1 : 0,
+    sword: has('ssword') ? 2 : has('wsword') ? 1 : 0,
+    axe: has('axe') ? 1 : 0
+  };
+}
 </script>
 <script>
 // Multiplayer over PeerJS. The host runs the game; friends send their buttons.
@@ -844,6 +1338,11 @@ const Net = {
         if (i >= 0 && now - (c.lastChat || 0) > 500) { c.lastChat = now; this.shout(this.members[i + 1].name, String(d.text || '').slice(0, 60)); }
         return;
       }
+      if (d.t === 'place' && Game.online) {
+        const p = Game.players[this.conns.indexOf(c) + 1];
+        if (p && ITEMS.hasOwnProperty(d.id) && !Game.place(p, d.id)) c.send({ t: 'loot', id: d.id, n: 1 });
+        return;
+      }
       if (d.t === 'ping') { c.send({ t: 'pong', at: +d.at }); return; }
       if (d.t === 'tp' && Game.online) { const p = Game.players[this.conns.indexOf(c) + 1]; if (p) Game.teleport(p, d.to | 0); return; }
       if (d.t === 'hello' && !this.conns.includes(c)) {
@@ -854,7 +1353,9 @@ const Net = {
       } else if (d.t === 'keys' && Game.online) {
         const player = Game.players[this.conns.indexOf(c) + 1];
         if (!player) return;
-        for (const k of ['L', 'R', 'J', 'P', 'D']) {
+        const level = (v, max) => Math.max(0, Math.min(max, v | 0));
+        if (d.tools) player.tools = { pick: level(d.tools.pick, 3), sword: level(d.tools.sword, 2), axe: level(d.tools.axe, 1) };
+        for (const k of ['L', 'R', 'J', 'P', 'D', 'S']) {
           if (!d[k]) player.keys[k] = 0;
           else if (!player.keys[k]) player.keys[k] = 1;
         }
@@ -881,7 +1382,7 @@ const Net = {
   },
 
   start() {
-    this.coinKey = '';
+    this.coinKey = this.blockKey = this.dugKey = '';
     this.conns.forEach((c, i) => c.send({ t: 'start', mode: this.mode, index: this.index, players: this.members, you: i + 1 }));
     UI.hide();
     Game.start(this.mode, this.index, this.members.slice(), 0);
@@ -902,6 +1403,7 @@ const Net = {
   },
 
   receive(d) {
+    if (d.t === 'loot') { if (ITEMS.hasOwnProperty(d.id)) Game.got(d.id, Math.max(1, Math.min(64, d.n | 0))); return; }
     if (d.t === 'chat') { this.hear(d.name, d.text); return; }
     if (d.t === 'pong') { this.ping = Math.round(performance.now() - d.at); return; }
     if (d.t === 'full') this.fail('That room is full or already playing.');
@@ -914,6 +1416,9 @@ const Net = {
       if (d.room !== Game.room) { Game.room = d.room; Game.loadArea(); }
       d.players.forEach((state, i) => Game.players[i] && Object.assign(Game.players[i], state));
       if (d.coins) Game.coins = d.coins;
+      if (d.blocks) Game.blocks = d.blocks;
+      if (d.dug) Game.dug = new Set(d.dug);
+      Game.trees = d.trees || [];
       Object.assign(Game, { crops: d.crops, enemies: d.enemies, earned: d.earned, time: d.time });
       Game.follow();
     } else if (d.t === 'end' && Game.online) Game.reward(d.won, d.coins);
@@ -925,10 +1430,11 @@ const Net = {
       // Measure the delay to the host once a second
       this.wait -= dt;
       if (this.wait <= 0 && this.host && this.host.open) { this.wait = 1; this.host.send({ t: 'ping', at: performance.now() }); }
-      const now = [keys.L, keys.R, keys.J, keys.P, keys.D].map(v => v ? 1 : 0).join('');
+      const tools = Game.mode === 'world' ? toolLevels() : { pick: 0, sword: 0, axe: 0 };
+      const now = [keys.L, keys.R, keys.J, keys.P, keys.D, keys.S].map(v => v ? 1 : 0).join('') + tools.pick + tools.sword + tools.axe;
       if (now !== this.last && this.host && this.host.open) {
         this.last = now;
-        this.host.send({ t: 'keys', L: +now[0], R: +now[1], J: +now[2], P: +now[3], D: +now[4] });
+        this.host.send({ t: 'keys', L: +now[0], R: +now[1], J: +now[2], P: +now[3], D: +now[4], S: +now[5], tools });
       }
       return;
     }
@@ -936,12 +1442,16 @@ const Net = {
     this.clock += dt;
     if (!Game.running || this.clock < .05) return;
     this.clock = 0;
-    const players = Game.players.map(({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }) => ({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }));
+    const players = Game.players.map(({ x, y, vx, vy, dir, atk, inv, ground, hp, dead, dash }) => ({ x, y, vx, vy, dir, atk, inv, ground, hp, dead, dash }));
     if (!this.conns.length) return;
-    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops };
+    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops, trees: Game.trees };
+    const blockKey = Game.blockVer + ':' + this.conns.length + ':' + Game.blocks.reduce((sum, b) => sum + b.hp, 0);
+    if (blockKey !== this.blockKey) { this.blockKey = blockKey; msg.blocks = Game.blocks; }
     // coins are only sent when one is collected or a new room starts
     const coinKey = Game.room + ':' + Game.coins.length + ':' + this.conns.length;
     if (coinKey !== this.coinKey) { this.coinKey = coinKey; msg.coins = Game.coins; }
+    const dugKey = Game.dugVer + ':' + this.conns.length;
+    if (dugKey !== this.dugKey) { this.dugKey = dugKey; msg.dug = [...Game.dug]; }
     for (const c of this.conns) c.send(msg);
   },
 
@@ -956,6 +1466,18 @@ const Net = {
 };
 </script>
 <script>
+const UPGRADES = {
+  hp: { name: 'MAX HEART', price: 100, about: '+1 health per level', art: ['............', '..kk....kk..', '.krrk..krrk.', 'krwrrkkrrrrk', 'krwrrrrrrrrk', 'krrrrrrrrrrk', '.krrrrrrrrk.', '..krrrrrrk..', '...krrrrk...', '....krrk....', '.....kk.....', '............'] },
+  power: { name: 'PUNCH POWER', price: 200, about: '+1 punch damage per level', art: ['............', '...kk.kk.kk.', '..kssksskssk', '..kssksskssk', '..kssksskssk', '.kksssssssk.', 'kssksssssdk.', 'kssssssssdk.', '.kssssssdk..', '..kddddddk..', '..krrrrrrk..', '..kkkkkkkk..'] },
+  speed: { name: 'RUN SPEED', price: 80, about: 'Move faster with every level', art: ['............', '....kkkk....', '....kyyk....', '...kyyk.....', '..kyyk......', '..kyyyyyk...', '.kkkkyyyk...', '....kyyk....', '...kyyk.....', '...kyk......', '..kyk.......', '..kk........'] }
+};
+const heroCopy = key => {
+  const img = Sprites[key], c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  c.getContext('2d').drawImage(img, 0, 0);
+  return c;
+};
+
 // Screens: loading, main menu, stage select, dungeons, shop, pause and results
 const $ = id => document.getElementById(id);
 const UI = {
@@ -1103,6 +1625,9 @@ const UI = {
   },
   news() {
     const updates = [
+      ['2.2 - Mining update', ['Mountains and hills', 'Dig down into the mines', 'Coal, iron and crystal ores', 'Pickaxes, swords and an axe']],
+      ['2.1 - Animation update', ['Idle, walk, run and dash animations', 'Outfit preview box in the shop', 'Iron Knight now carries a shield']],
+      ['2.0 - Crafting update', ['Chop trees and craft planks', 'Inventory and recipe book', 'Place and break blocks', 'Area names and clearer pixel text']],
       ['1.9 - Chat update', ['Chat with players in your server']],
       ['1.8 - World update', ['Open World with a farm and teleport', 'Sharper IP and ping text', 'Discord server link']],
       ['1.7 - Smooth update', ['Backup and restore progress', 'Faster graphics', 'New dash icon']],
@@ -1292,6 +1817,7 @@ const UI = {
     UI.chatHud();
     const world = playing && Game.mode === 'world';
     $('tp').classList.toggle('hidden', !world);
+    if (typeof Bag !== 'undefined') Bag.hud(!!world);
     if (Game.mode === 'world' && Game.earned > Game.banked) {
       Save.data.coins += Game.earned - Game.banked;
       Game.banked = Game.earned;
@@ -1322,24 +1848,69 @@ const UI = {
       [d.name + ' - ' + d.rooms.length + ' rooms, +' + d.reward + (Save.data.dungeons.includes(i) ? ' ★' : ''), () => UI.play('dungeon', i)]
     ).concat([['BACK', UI.menu]]));
   },
+  // Every shop item sits in its own box; tap one to open it
   shop() {
     const d = Save.data;
-    const buy = (price, apply) => () => { if (d.coins >= price) { d.coins -= price; apply(); Save.store(); UI.shop(); } };
-    const items = [['hp', 'MAX HEART +1', 100], ['power', 'PUNCH POWER +1', 200], ['speed', 'RUN SPEED +1', 80]].map(([key, label, base]) => {
-      if (d[key] >= 3) return [label + ' (MAXED)', () => {}, '', true];
-      const price = base * (d[key] + 1);
-      return [label + ' [' + d[key] + '/3] - ' + price, buy(price, () => d[key]++), '', d.coins < price];
-    });
-    const skins = Object.entries(SKINS).map(([id, s]) => {
-      const owned = d.skins.includes(id);
-      if (d.skin === id) return [s.name + ' (WEARING)', () => {}, 'gold', true];
-      if (owned) return [s.name + ' - WEAR', () => { d.skin = id; Save.store(); UI.shop(); }];
-      return [s.name + ' - ' + s.price, buy(s.price, () => { d.skins.push(id); d.skin = id; }), '', d.coins < s.price];
-    });
-    UI.show('<h2>SHOP</h2><p>Coins: ' + d.coins + '</p>', items.concat(skins, [['BACK', UI.menu]]));
+    UI.show('<h2>SHOP</h2><p>Coins: ' + d.coins + '</p><b class="shelf">UPGRADES</b><div class="cards" id="ups"></div><b class="shelf">OUTFITS</b><div class="cards" id="fits"></div>', [['BACK', UI.menu]]);
+    const card = (parent, image, name, info, open, cls) => {
+      const c = document.createElement('button');
+      c.className = 'card ' + (cls || '');
+      c.appendChild(image);
+      c.insertAdjacentHTML('beforeend', '<span>' + name + '</span><i>' + info + '</i>');
+      c.onclick = () => { Sfx.unlock(); Sfx.play('coin'); open(); };
+      $(parent).appendChild(c);
+    };
+    for (const [key, up] of Object.entries(UPGRADES)) {
+      card('ups', makeSprite(up.art), up.name, d[key] >= 3 ? 'MAXED' : up.price * (d[key] + 1) + ' COINS', () => UI.upgrade(key), d[key] >= 3 ? 'owned' : '');
+    }
+    for (const [id, s] of Object.entries(SKINS)) {
+      buildHero(id);
+      card('fits', heroCopy(d.gender + '_' + id + '_idle'), s.name, d.skin === id ? 'WEARING' : d.skins.includes(id) ? 'OWNED' : s.price + ' COINS', () => UI.skin(id), d.skin === id ? 'worn' : d.skins.includes(id) ? 'owned' : '');
+    }
+  },
+  upgrade(key) {
+    const d = Save.data, up = UPGRADES[key], level = d[key], price = up.price * (level + 1);
+    const action = level >= 3 ? ['MAXED', () => {}, '', true]
+      : ['BUY - ' + price, () => { if (d.coins >= price) { d.coins -= price; d[key]++; Save.store(); UI.upgrade(key); } }, 'gold', d.coins < price];
+    UI.show('<div id="skinbox"><h2>' + up.name + '</h2><div id="upicon"></div><p>' + up.about + '</p><div id="pips">' + [0, 1, 2].map(i => '<u class="' + (i < level ? 'on' : '') + '"></u>').join('') + '</div><p>Coins: ' + d.coins + '</p></div>', [action, ['BACK TO SHOP', UI.shop]]);
+    $('upicon').appendChild(makeSprite(up.art));
+  },
+  // Preview box: watch the outfit move before buying it
+  skin(id) {
+    const d = Save.data, s = SKINS[id], owned = d.skins.includes(id), worn = d.skin === id;
+    const action = worn ? ['WEARING', () => {}, '', true]
+      : owned ? ['WEAR', () => { d.skin = id; Save.store(); UI.skin(id); }, 'gold']
+      : ['BUY - ' + s.price, () => { if (d.coins >= s.price) { d.coins -= s.price; d.skins.push(id); d.skin = id; Save.store(); UI.skin(id); } }, 'gold', d.coins < s.price];
+    UI.show('<div id="skinbox"><h2>' + s.name.toUpperCase() + '</h2><canvas id="preview" width="48" height="24"></canvas><div id="anims"></div><p>Coins: ' + d.coins + '</p></div>', [action, ['BACK TO SHOP', UI.shop]]);
+    buildHero(id);
+    let anim = 'idle';
+    for (const name of ['idle', 'walk', 'run', 'dash', 'punch']) {
+      const b = document.createElement('button');
+      b.className = 'tab' + (name === anim ? ' on' : '');
+      b.textContent = name.toUpperCase();
+      b.onclick = () => { anim = name; for (const t of $('anims').children) t.classList.toggle('on', t === b); };
+      $('anims').appendChild(b);
+    }
+    const canvas = $('preview'), x = canvas.getContext('2d');
+    const draw = now => {
+      if (!canvas.isConnected) return;
+      const time = now / 1000, img = Sprites[d.gender + '_' + id + '_' + animFrame(anim, time)];
+      x.clearRect(0, 0, 48, 24);
+      x.fillStyle = '#6a579c'; x.fillRect(6, 21, 36, 2);
+      // moving ground lines while walking or running
+      const speed = { walk: 20, run: 50, dash: 90 }[anim];
+      if (speed) { x.fillStyle = '#b9a8e8'; for (let i = 0; i < 4; i++) x.fillRect(6 + ((i * 9 - time * speed) % 36 + 36) % 36, 22, 3, 1); }
+      x.save();
+      x.translate(24, 13);
+      if (anim === 'dash' && time % .9 >= .25 && time % .9 < .5) x.rotate((time % .9 - .25) * 4 * Math.PI * 2);
+      x.drawImage(img, -8, -9);
+      x.restore();
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
   },
   help() {
-    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
+    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Open World: punch round trees to get logs.<br>Open the bag to craft. Tap the item button to place, punch a block to break it.<br>Punch the ground to dig. ▼ digs under you.<br>Craft tools beside a Crafting Table.<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
   },
   pause() {
     if (Game.online) {
@@ -1376,7 +1947,7 @@ for (const k in keys) {
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys[k] = 1; b.classList.add('on'); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, up));
 }
-const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P', KeyC: 'D', ShiftLeft: 'D' };
+const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P', KeyC: 'D', ShiftLeft: 'D', ArrowDown: 'S', KeyS: 'S' };
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && Game.running && e.target.tagName !== 'INPUT') { e.preventDefault(); if (!e.repeat) keys[k] = 1; } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; });
 addEventListener('keydown', e => { if (e.code === 'Escape' && Game.running) UI.pause(); });
@@ -1432,6 +2003,138 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 UI.intro(() => UI.loading(UI.menu));
+</script>
+<script>
+// Inventory screen, crafting and the place button
+const Bag = {
+  picked: -1, grid: [null, null, null, null], book: false,
+  open() {
+    this.picked = -1; this.grid = [null, null, null, null]; this.book = false;
+    // stop walking before the menu opens
+    if (Net.role === 'client' && Net.host) { Net.host.send({ t: 'keys' }); Net.last = ''; }
+    UI.show('<div id="bag"></div>');
+    Game.running = Game.online && Net.role === 'host';
+    this.render();
+  },
+  close() { UI.hide(); Game.running = true; },
+  recipe() {
+    const used = this.grid.filter(Boolean);
+    return RECIPES.find(r => r.cells === used.length && used.every(id => r.need[id]));
+  },
+  nearBench() { return Game.blocks.some(b => b.id === 'table' && Math.abs(b.x - Game.p.x) < 64 && Math.abs(b.y - Game.p.y) < 48); },
+  can(r) { return (!r.bench || this.nearBench()) && Object.entries(r.need).every(([id, n]) => Inv.count(id) >= n); },
+  craft(r) {
+    if (!r || !this.can(r)) return;
+    for (const [id, n] of Object.entries(r.need)) Inv.remove(id, n);
+    if (Inv.add(r.out, r.n)) { for (const [id, n] of Object.entries(r.need)) Inv.add(id, n); return; }
+    Sfx.play('coin');
+    if (!this.can(r)) this.grid = [null, null, null, null];
+    this.render();
+  },
+  tap(i) {
+    const slots = Inv.clean();
+    if (this.picked < 0) { if (slots[i]) this.picked = i; }
+    else {
+      const a = slots[this.picked], b = slots[i];
+      if (i !== this.picked) {
+        if (a && b && a.id === b.id) {
+          const take = Math.min(a.n, 64 - b.n);
+          b.n += take; a.n -= take;
+          if (!a.n) slots[this.picked] = null;
+        } else { slots[i] = a; slots[this.picked] = b; }
+      }
+      this.picked = -1;
+    }
+    if (i < 9 && slots[i]) Save.data.hand = i;
+    Save.store();
+    this.render();
+  },
+  icon(box, id, n) {
+    box.appendChild(makeSprite(ITEMS[id].art, ITEMS[id].pal));
+    if (n > 1) box.insertAdjacentHTML('beforeend', '<i>' + n + '</i>');
+  },
+  slot(parent, fn, cls) {
+    const b = document.createElement('button');
+    b.className = 'slot ' + (cls || '');
+    b.onclick = () => { Sfx.unlock(); fn(); };
+    parent.appendChild(b);
+    return b;
+  },
+  render() {
+    const root = $('bag');
+    if (!root) return;
+    const slots = Inv.clean(), d = Save.data;
+    root.innerHTML = '<div id="bagtop"><div id="armor"></div><div id="doll"></div><div id="craftside"><b>CRAFTING</b><div id="craftrow"><div id="craftgrid"></div><span>▶</span><div id="out"></div></div><div id="tools"></div></div></div><div id="items"></div><div id="hotbar"></div>';
+    const gear = {
+      head: ['............', '...kkkkkk...', '..k......k..', '..k......k..', '..k.kkkk.k..', '..kkk..kkk..'],
+      body: ['.kkk....kkk.', '.k..kkkk..k.', '.kk......kk.', '...k....k...', '...k....k...', '...kkkkkk...'],
+      legs: ['...kkkkkk...', '...k....k...', '...k.kk.k...', '...k.kk.k...', '...k.kk.k...', '...kkk.kkk..'],
+      feet: ['............', '..kk....kk..', '..kk....kk..', '..kk....kk..', '.kkk....kkk.', '.kkk....kkk.']
+    };
+    // armor slots are ready for a later update
+    for (const art of Object.values(gear)) this.slot($('armor'), () => {}).appendChild(makeSprite(art, { k: '#8b7bc0' }));
+    const doll = document.createElement('canvas'), hero = Sprites[d.gender + '_' + d.skin + '_idle'];
+    doll.width = hero.width; doll.height = hero.height;
+    doll.getContext('2d').drawImage(hero, 0, 0);
+    $('doll').appendChild(doll);
+    this.grid.forEach((id, i) => {
+      const b = this.slot($('craftgrid'), () => {
+        const s = this.picked >= 0 && Inv.clean()[this.picked];
+        // the grid only remembers what goes where; items are used when you craft
+        this.grid[i] = s && this.grid.filter((g, n) => n !== i && g === s.id).length < s.n ? s.id : null;
+        this.render();
+      });
+      if (id) this.icon(b, id, 1);
+    });
+    const r = this.recipe(), out = this.slot($('out'), () => this.craft(r), r ? 'ready' : '');
+    if (r) this.icon(out, r.out, r.n);
+    const button = (label, fn) => { const b = this.slot($('tools'), fn, 'wide'); b.textContent = label; };
+    button(this.book ? 'CLOSE BOOK' : 'RECIPES', () => { this.book = !this.book; this.render(); });
+    button('EXIT', () => this.close());
+    slots.forEach((s, i) => {
+      const b = this.slot($(i < 9 ? 'hotbar' : 'items'), () => this.tap(i), (i === this.picked ? 'picked' : '') + (i === d.hand && s ? ' hand' : ''));
+      if (s) this.icon(b, s.id, s.n);
+    });
+    if (this.book) {
+      $('items').innerHTML = '';
+      $('items').className = 'book';
+      $('items').insertAdjacentHTML('beforeend', '<p>' + (this.nearBench() ? 'Crafting Table ready' : 'Tools need a Crafting Table beside you') + '</p>');
+      for (const rec of RECIPES) {
+        const row = document.createElement('div');
+        const cost = Object.entries(rec.need).map(([id, n]) => n + ' ' + ITEMS[id].name).join(' + ');
+        row.innerHTML = '<span>' + rec.n + ' ' + ITEMS[rec.out].name + '<br><small>' + cost + '</small></span>';
+        const b = this.slot(row, () => this.craft(rec), 'wide');
+        b.textContent = 'CRAFT';
+        b.disabled = !this.can(rec);
+        $('items').appendChild(row);
+      }
+    }
+  },
+  // Runs every frame: shows the two buttons in the Open World
+  hud(world) {
+    $('bagbtn').classList.toggle('hidden', !world);
+    $('S').classList.toggle('hidden', !world);
+    const item = world ? Inv.hand() : null, use = $('use');
+    use.classList.toggle('hidden', !item);
+    const key = item ? item.id + item.n : '';
+    if (use.dataset.key === key) return;
+    use.dataset.key = key;
+    use.innerHTML = '';
+    if (item) this.icon(use, item.id, item.n);
+  }
+};
+
+$('bagbtn').appendChild(makeSprite(['....kkkk....', '...k....k...', '..kkkkkkkk..', '.khhhhhhhhk.', '.khhhhhhhhk.', '.kHHHyyHHHk.', '.khhhyyhhhk.', '.khhhhhhhhk.', '.khddddddhk.', '.khdhhhhdhk.', '.khddddddhk.', '..kkkkkkkk..']));
+$('bagbtn').onclick = () => { Sfx.unlock(); Bag.open(); };
+$('use').onclick = () => {
+  const item = Inv.hand();
+  if (!item || !Game.running) return;
+  if (Net.role === 'client' && Game.online) {
+    // the host places it, and gives it back if there is no room
+    Inv.remove(item.id, 1);
+    Net.host.send({ t: 'place', id: item.id });
+  } else if (Game.place(Game.p, item.id)) Inv.remove(item.id, 1);
+};
 </script>
 </body>
 </html>
