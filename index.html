@@ -147,6 +147,9 @@ textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #f
 #S{right:164px;bottom:24px;width:52px;height:52px}
 #items.book{max-height:calc(var(--s)*3.6);overflow-y:auto;touch-action:pan-y}
 .book div{flex-shrink:0}.book small{color:#b9a8e8;font-size:6px}.book p{font-size:6px;color:#ffd23f}
+#M{right:90px;bottom:100px;width:60px;height:60px;padding:8px}
+#M canvas{width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
+#M.left canvas{transform:scaleX(-1)}
 </style>
 </head>
 <body>
@@ -156,6 +159,7 @@ textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #f
   <button class="btn" id="R" aria-label="Right">▶</button>
   <button class="btn" id="J" aria-label="Jump">▲</button>
   <button class="btn hidden" id="S" aria-label="Dig down">▼</button>
+  <button class="btn hidden" id="M" aria-label="Mine"></button>
   <button class="btn" id="P" aria-label="Punch">👊</button>
   <button class="btn" id="D" aria-label="Dash">»</button>
   <button id="bagbtn" class="hidden" aria-label="Inventory"></button>
@@ -535,7 +539,7 @@ const TYPES = {
   bat: { w: 14, h: 8, hp: 2, speed: 48, coin: 10, fly: true },
   boss: { w: 32, h: 32, hp: 24, speed: 40, coin: 100 }
 };
-const keys = { L: 0, R: 0, J: 0, P: 0, D: 0, S: 0 };
+const keys = { L: 0, R: 0, J: 0, P: 0, D: 0, S: 0, M: 0 };
 const Game = { running: false, level: null };
 
 function makeEnemy(type, x, hp) {
@@ -559,8 +563,8 @@ Game.start = function (mode, index, roster, me) {
   this.diff = this.online ? 1 : Save.data.difficulty;
   this.players = (roster || [myInfo()]).map((info, i) => {
     const maxHp = 4 + info.hp + (this.diff === 0 ? 2 : 0);
-    return { info, keys: i === this.me ? keys : { L: 0, R: 0, J: 0, P: 0, D: 0, S: 0 }, tools: { pick: 0, sword: 0, axe: 0 }, maxHp, hp: maxHp, x: 30, y: GY - 16, w: 10, h: 16,
-      vx: 0, vy: 0, dir: 1, atk: 0, cool: 0, dash: 0, dashCool: 0, inv: 0, jumps: 0, ground: false, safe: 30, dead: 0 };
+    return { info, keys: i === this.me ? keys : { L: 0, R: 0, J: 0, P: 0, D: 0, S: 0, M: 0 }, tools: { pick: 0, sword: 0, axe: 0 }, maxHp, hp: maxHp, x: 30, y: GY - 16, w: 10, h: 16,
+      vx: 0, vy: 0, dir: 1, mine: 0, atk: 0, cool: 0, dash: 0, dashCool: 0, inv: 0, jumps: 0, ground: false, safe: 30, dead: 0 };
   });
   this.p = this.players[this.me];
   this.note = null;
@@ -650,8 +654,8 @@ Game.got = function (id, n) {
   const left = Inv.add(id, n);
   this.note = { text: left ? 'INVENTORY FULL' : '+' + n + ' ' + ITEMS[id].name, t: 1.5 };
 };
-Game.chop = function (p, box) {
-  const tree = this.trees.find(t => t.hp > 0 && overlap(box, { x: t.x - 5, y: surfaceY(t.x) - 40, w: 10, h: 58 }));
+Game.chop = function (p, box, blocksOnly) {
+  const tree = !blocksOnly && this.trees.find(t => t.hp > 0 && overlap(box, { x: t.x - 5, y: surfaceY(t.x) - 40, w: 10, h: 58 }));
   if (tree) {
     tree.hp = Math.max(0, tree.hp - 1 - p.tools.axe); tree.hit = .2;
     this.burst(tree.x, surfaceY(tree.x) - 12, '#a9743f', 5);
@@ -661,10 +665,14 @@ Game.chop = function (p, box) {
   const block = this.blocks.find(b => overlap(box, { x: b.x, y: b.y, w: 16, h: 16 }));
   if (!block) {
     // nothing else in reach: dig the ground in front, at head or foot level
-    const c = colOf(p.dir > 0 ? p.x + p.w + 5 : p.x - 5);
-    for (const y of [p.y + 12, p.y + 3]) {
-      const r = Math.floor((y - GY) / TS);
-      if (Terrain.at(c, r)) { Terrain.dig(p, c, r); break; }
+    // look a little further each step, so the wall beside you is always found
+    const edge = p.dir > 0 ? p.x + p.w : p.x;
+    for (const reach of [1, 7, 11]) {
+      const c = colOf(edge + p.dir * reach);
+      for (const y of [p.y + 12, p.y + 3]) {
+        const r = Math.floor((y - GY) / TS);
+        if (Terrain.at(c, r)) return Terrain.dig(p, c, r);
+      }
     }
     return;
   }
@@ -784,11 +792,19 @@ Game.movePlayer = function (p, dt) {
     }
   }
   // the down button digs under your feet
-  if (k.S === 1) {
-    k.S = 2;
+  p.mine -= dt;
+  // holding the pickaxe button keeps mining the way you face
+  if (k.M && this.mode === 'world' && p.cool <= 0) {
+    p.mine = .25; p.cool = .25;
+    if (p === this.p) Sfx.play('punch');
+    this.chop(p, { x: p.dir > 0 ? p.x + p.w - 2 : p.x - 16, y: p.y, w: 18, h: p.h });
+  }
+  if (k.S) {
     if (this.mode === 'world' && p.cool <= 0 && p.ground) {
-      p.atk = .15; p.cool = .25;
+      p.mine = .25; p.cool = .25;
       const r = Math.floor((p.y + p.h + 1 - GY) / TS), mid = colOf(p.x + p.w / 2);
+      const under = { x: p.x, y: p.y + p.h, w: p.w, h: 2 };
+      if (this.blocks.some(b => overlap(under, { x: b.x, y: b.y, w: 16, h: 16 }))) { if (p === this.p) Sfx.play('punch'); this.chop(p, under, true); }
       const c = [mid, colOf(p.x), colOf(p.x + p.w - 1)].find(n => Terrain.at(n, r));
       if (c !== undefined) { if (p === this.p) Sfx.play('punch'); Terrain.dig(p, c, r); }
     }
@@ -1094,6 +1110,15 @@ Game.draw = function (time) {
       g.drawImage(img, -8, -9);
       g.restore();
     } else sprite(img, p.x - 3, p.y + p.h - 17, p.dir < 0);
+    // the pickaxe swings toward the side you are facing
+    if (p.mine > 0 && p.dash <= 0) {
+      g.save();
+      g.translate(Math.round(p.x + p.w / 2 + p.dir * 4), Math.round(p.y + 11));
+      g.scale(p.dir, 1);
+      g.rotate(-.9 + (1 - p.mine / .25) * 1.9);
+      g.drawImage(pickImage(p === this.p ? toolLevels().pick : 1), -2, -12);
+      g.restore();
+    }
     if (this.online) text(p.info.name, p.x + 5, p.y - 5, p === this.p ? '#ffd23f' : '#fff', 'center');
   }
   const p = this.p;
@@ -1202,7 +1227,7 @@ const Terrain = {
     if (wall) {
       // walk up single steps without jumping
       const up = { x: o.x, y: GY + wall.r * TS - o.h, w: o.w, h: o.h };
-      if (o.ground && o.y + o.h - (GY + wall.r * TS) <= TS + .1 && !this.hits(up)) o.y = up.y;
+      if (o.ground && this.at(wall.c, wall.r) && o.y + o.h - (GY + wall.r * TS) <= TS + .1 && !this.hits(up)) o.y = up.y;
       else o.x = oldX;
     }
     o.y += o.vy * dt;
@@ -1260,6 +1285,12 @@ const Terrain = {
     }
   }
 };
+// Side view of a pickaxe pointing right, colored by the best one carried
+const PICK_SIDE = ['....kkkk....', '...kaaaakk..', '....kkkaaak.', '......hhkaak', '.....hh..kak', '....hh...kak', '...hh.....ka', '..hh......k.', '.hh.........', 'hh..........', 'h...........', '............'];
+function pickImage(level) {
+  if (!cache['pick' + level]) cache['pick' + level] = makeSprite(PICK_SIDE, { a: ['#c9925a', '#c9925a', '#9aa5b8', '#e8f0ff'][level] });
+  return cache['pick' + level];
+}
 // Tool levels from what the player carries: 0 none, 1 wood, 2 stone, 3 iron
 function toolLevels() {
   const has = id => Inv.count(id) > 0;
@@ -1355,7 +1386,7 @@ const Net = {
         if (!player) return;
         const level = (v, max) => Math.max(0, Math.min(max, v | 0));
         if (d.tools) player.tools = { pick: level(d.tools.pick, 3), sword: level(d.tools.sword, 2), axe: level(d.tools.axe, 1) };
-        for (const k of ['L', 'R', 'J', 'P', 'D', 'S']) {
+        for (const k of ['L', 'R', 'J', 'P', 'D', 'S', 'M']) {
           if (!d[k]) player.keys[k] = 0;
           else if (!player.keys[k]) player.keys[k] = 1;
         }
@@ -1431,10 +1462,10 @@ const Net = {
       this.wait -= dt;
       if (this.wait <= 0 && this.host && this.host.open) { this.wait = 1; this.host.send({ t: 'ping', at: performance.now() }); }
       const tools = Game.mode === 'world' ? toolLevels() : { pick: 0, sword: 0, axe: 0 };
-      const now = [keys.L, keys.R, keys.J, keys.P, keys.D, keys.S].map(v => v ? 1 : 0).join('') + tools.pick + tools.sword + tools.axe;
+      const now = [keys.L, keys.R, keys.J, keys.P, keys.D, keys.S, keys.M].map(v => v ? 1 : 0).join('') + tools.pick + tools.sword + tools.axe;
       if (now !== this.last && this.host && this.host.open) {
         this.last = now;
-        this.host.send({ t: 'keys', L: +now[0], R: +now[1], J: +now[2], P: +now[3], D: +now[4], S: +now[5], tools });
+        this.host.send({ t: 'keys', L: +now[0], R: +now[1], J: +now[2], P: +now[3], D: +now[4], S: +now[5], M: +now[6], tools });
       }
       return;
     }
@@ -1442,7 +1473,7 @@ const Net = {
     this.clock += dt;
     if (!Game.running || this.clock < .05) return;
     this.clock = 0;
-    const players = Game.players.map(({ x, y, vx, vy, dir, atk, inv, ground, hp, dead, dash }) => ({ x, y, vx, vy, dir, atk, inv, ground, hp, dead, dash }));
+    const players = Game.players.map(({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash }) => ({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash }));
     if (!this.conns.length) return;
     const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops, trees: Game.trees };
     const blockKey = Game.blockVer + ':' + this.conns.length + ':' + Game.blocks.reduce((sum, b) => sum + b.hp, 0);
@@ -1625,7 +1656,7 @@ const UI = {
   },
   news() {
     const updates = [
-      ['2.2 - Mining update', ['Mountains and hills', 'Dig down into the mines', 'Coal, iron and crystal ores', 'Pickaxes, swords and an axe']],
+      ['2.2 - Mining update', ['Mountains and hills', 'Dig down into the mines', 'Pickaxe button mines left and right', 'Coal, iron and crystal ores', 'Pickaxes, swords and an axe']],
       ['2.1 - Animation update', ['Idle, walk, run and dash animations', 'Outfit preview box in the shop', 'Iron Knight now carries a shield']],
       ['2.0 - Crafting update', ['Chop trees and craft planks', 'Inventory and recipe book', 'Place and break blocks', 'Area names and clearer pixel text']],
       ['1.9 - Chat update', ['Chat with players in your server']],
@@ -1910,7 +1941,7 @@ const UI = {
     requestAnimationFrame(draw);
   },
   help() {
-    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Open World: punch round trees to get logs.<br>Open the bag to craft. Tap the item button to place, punch a block to break it.<br>Punch the ground to dig. ▼ digs under you.<br>Craft tools beside a Crafting Table.<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
+    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Open World: punch round trees to get logs.<br>Open the bag to craft. Tap the item button to place, punch a block to break it.<br>Punch the ground to dig. ▼ digs under you.<br>Hold the pickaxe button to mine the side you face.<br>Craft tools beside a Crafting Table.<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
   },
   pause() {
     if (Game.online) {
@@ -1947,7 +1978,7 @@ for (const k in keys) {
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys[k] = 1; b.classList.add('on'); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, up));
 }
-const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P', KeyC: 'D', ShiftLeft: 'D', ArrowDown: 'S', KeyS: 'S' };
+const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'J', Space: 'J', KeyZ: 'J', KeyX: 'P', KeyC: 'D', ShiftLeft: 'D', ArrowDown: 'S', KeyS: 'S', KeyV: 'M' };
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && Game.running && e.target.tagName !== 'INPUT') { e.preventDefault(); if (!e.repeat) keys[k] = 1; } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; });
 addEventListener('keydown', e => { if (e.code === 'Escape' && Game.running) UI.pause(); });
@@ -2114,6 +2145,13 @@ const Bag = {
   hud(world) {
     $('bagbtn').classList.toggle('hidden', !world);
     $('S').classList.toggle('hidden', !world);
+    const m = $('M');
+    m.classList.toggle('hidden', !world);
+    if (world) {
+      m.classList.toggle('left', Game.p.dir < 0);
+      const level = toolLevels().pick;
+      if (m.dataset.level !== String(level)) { m.dataset.level = level; m.innerHTML = ''; const icon = document.createElement('canvas'), img = pickImage(level); icon.width = icon.height = 12; icon.getContext('2d').drawImage(img, 0, 0); m.appendChild(icon); }
+    }
     const item = world ? Inv.hand() : null, use = $('use');
     use.classList.toggle('hidden', !item);
     const key = item ? item.id + item.n : '';
