@@ -18,9 +18,11 @@ jobs:
       - name: Build and release
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           VERSION: 1.1.${{ github.run_number }}
         run: |
           set -e
+          test -n "$SIGNING_KEY" || { echo 'Add the SIGNING_KEY secret first'; exit 1; }
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           JAR=$(ls $ANDROID_HOME/platforms/*/android.jar | sort -V | tail -1)
           mkdir -p app/assets app/res/drawable app/obj app/dex
@@ -70,16 +72,15 @@ jobs:
           $BT/d8 --lib $JAR --min-api 24 --output dex $(find obj -name '*.class')
           zip -j base.apk dex/classes.dex
           $BT/zipalign -f 4 base.apk aligned.apk
-          keytool -genkeypair -keystore key.jks -storepass android -keypass android -alias key \
-            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Lightning Alley"
-          $BT/apksigner sign --ks key.jks --ks-pass pass:android --out ../Lightning-Alley-$VERSION.apk aligned.apk
+          echo "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d > key.p12
+          $BT/apksigner sign --ks key.p12 --ks-type PKCS12 --ks-pass pass:lightning --out ../Lightning-Alley-$VERSION.apk aligned.apk
           cd ..
           {
             echo "What's New:"
             git log -1 --pretty=%B
             echo
             echo "Lightning Alley is a pixel art action platformer with stages, dungeons and a shop."
-            echo "Uninstall the old version before installing (this resets your progress)."
+            echo "Updates install over the previous version."
           } > notes.md
           gh release create v$VERSION Lightning-Alley-$VERSION.apk --target $GITHUB_SHA \
             --title "Lightning Alley $VERSION" --notes-file notes.md
