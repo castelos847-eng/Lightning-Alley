@@ -95,6 +95,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:#ffd23f;height
 #verify:active{transform:translateY(3px)}
 #result{color:#ffd23f}
 #redeem h2{text-shadow:2px 2px #000}
+textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #fff;background:#140c1c;color:#fff;font:9px/1.5 monospace;word-break:break-all;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;flex-shrink:0}
 </style>
 </head>
 <body>
@@ -128,6 +129,22 @@ const Save = {
     fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [] },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
+  },
+  export() {
+    return 'LA1.' + btoa(unescape(encodeURIComponent(JSON.stringify(this.data))));
+  },
+  import(code) {
+    try {
+      const d = JSON.parse(decodeURIComponent(escape(atob(code.trim().replace(/^LA1\./, '')))));
+      // only accept known fields with the right type
+      for (const k in this.data) {
+        if (k in d && typeof d[k] === typeof this.data[k] && Array.isArray(d[k]) === Array.isArray(this.data[k])) this.data[k] = d[k];
+      }
+      this.data.fov = Math.max(90, Math.min(190, this.data.fov));
+      if (!['blue', 'red', 'green', 'gold', 'knight'].includes(this.data.skin)) this.data.skin = 'blue';
+      this.store();
+      return true;
+    } catch (e) { return false; }
   },
   store() {
     try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {}
@@ -534,27 +551,54 @@ function text(str, x, y, color, align = 'left') {
   g.fillStyle = color; g.fillText(str, x, y);
 }
 
-function pine(x, base, h, dark, light) {
-  rect(x - 2, base - 8, 4, 8, '#5a3822');
-  for (let i = 0; i < h - 8; i += 3) {
-    const w = 3 + i * .45 + (i % 12) * .7;
-    rect(x - w / 2, base - h + i, w / 2, 3, light);
-    rect(x, base - h + i, w / 2, 3, dark);
-  }
-}
 function forest(cam) {
   for (const [speed, color, base, amp] of [[.1, '#c9758a', 95, 28], [.2, '#a85c78', 118, 18]]) {
-    for (let x = 0; x < VW; x += 3) {
+    for (let x = 0; x < VW; x += 6) {
       const u = x + cam * speed;
       const y = base - Math.abs(Math.sin(u / 57)) * amp - Math.sin(u / 23) * 6;
-      rect(x, y, 3, GY - y, color);
+      rect(x, y, 6, GY - y, color);
     }
   }
   for (const [speed, gap, h, dark, light] of [[.35, 34, 52, '#7d4a66', '#8d5772'], [.6, 70, 82, '#2f7d46', '#4aa548']]) {
     for (let n = Math.floor(cam * speed / gap) - 1; n * gap - cam * speed < VW + gap; n++) {
-      pine(n * gap - cam * speed + (n * 29 % 17), GY, h + (n * 37 % 23), dark, light);
+      const tall = h + Math.abs(n * 37 % 23);
+      g.drawImage(pineImage(tall, dark, light), Math.round(n * gap - cam * speed + (n * 29 % 17) - 32), GY - tall);
     }
   }
+}
+
+// Textures are drawn once and reused, which is much faster than thousands of small squares
+const cache = {};
+function groundPattern(theme) {
+  if (cache[theme]) return cache[theme];
+  const th = THEMES[theme], c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = 45; c.height = 35;
+  x.fillStyle = th.ground; x.fillRect(0, 0, 45, 35);
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+    const n = (i * 63 + j * 91) % 5;
+    if (th.deco === 'forest') {
+      x.fillStyle = n > 2 ? '#8a5a34' : '#3d2416'; x.fillRect(i * 9 + n, j * 7, 4, 3);
+      x.fillStyle = '#a9743f'; x.fillRect(i * 9 + n, j * 7, 2, 1);
+    } else {
+      x.fillStyle = '#00000040'; x.fillRect(i * 9 + (j % 2) * 4, j * 7, 5, 2);
+    }
+  }
+  return (cache[theme] = g.createPattern(c, 'repeat'));
+}
+function pineImage(h, dark, light) {
+  const key = 'pine' + h + dark;
+  if (!cache[key]) {
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = 64; c.height = h;
+    x.fillStyle = '#5a3822'; x.fillRect(30, h - 8, 4, 8);
+    for (let i = 0; i < h - 8; i += 3) {
+      const w = Math.round(3 + i * .45 + (i % 12) * .7);
+      x.fillStyle = light; x.fillRect(32 - Math.ceil(w / 2), i, Math.ceil(w / 2), 3);
+      x.fillStyle = dark; x.fillRect(32, i, Math.ceil(w / 2), 3);
+    }
+    cache[key] = c;
+  }
+  return cache[key];
 }
 
 Game.draw = function (time) {
@@ -584,22 +628,15 @@ Game.draw = function (time) {
     return;
   }
   g.translate(-cam, 0);
+  const pattern = groundPattern(L.theme);
   for (const s of this.solids) {
-    const h = s.ground ? cv.height : 8;
-    rect(s.x, s.y, s.w, h, th.ground);
-    for (let x = s.x; x < s.x + s.w - 6; x += 16) for (let y = s.y + 6; y < s.y + h - 2; y += 10) rect(x + (y % 20 ? 8 : 0), y, 6, 2, '#00000040');
-    rect(s.x, s.y, s.w, 4, th.top);
-    for (let x = s.x; x < s.x + s.w - 2; x += 7) rect(x, s.y + 4, 2, 2, th.top);
-    if (th.deco === 'forest') {
-      for (let x = s.x + 2; x < s.x + s.w - 5; x += 9) {
-        for (let y = s.y + 8; y < s.y + h - 3 && y < cv.height; y += 7) {
-          const n = (x * 7 + y * 13) % 5;
-          rect(x + n, y, 4, 3, n > 2 ? '#8a5a34' : '#3d2416');
-          rect(x + n, y, 2, 1, '#a9743f');
-        }
-        if (x % 4 === 0 && s.ground) { rect(x, s.y - 3, 1, 3, th.top); rect(x + 3, s.y - 2, 1, 2, th.top); }
-      }
-    }
+    // only draw what is on screen
+    if (s.x > cam + VW || s.x + s.w < cam) continue;
+    const h = s.ground ? cv.height : 8, from = Math.max(s.x, cam - 8), to = Math.min(s.x + s.w, cam + VW + 8);
+    g.fillStyle = pattern;
+    g.fillRect(Math.round(from), Math.round(s.y), Math.ceil(to - from), h);
+    rect(from, s.y, to - from, 4, th.top);
+    for (let x = s.x + Math.floor((from - s.x) / 7) * 7; x < to - 2; x += 7) rect(x, s.y + 4, 2, 2, th.top);
   }
   const gx = L.len - 24;
   if (this.mode === 'stage') { rect(gx, GY - 50, 2, 50, '#eee'); rect(gx + 2, GY - 50, 18, 12, '#e43b44'); }
@@ -663,7 +700,7 @@ const Net = {
   prefix: 'alleyspark-lightning-',
   role: null, peer: null, finder: null, conns: [], host: null, code: '', max: 4, members: [], mode: 'stage', index: 0, clock: 0, last: '',
 
-  ping: 0, wait: 0,
+  ping: 0, wait: 0, coinKey: '',
   roomId(code) { return this.prefix + 'r-' + code.replace(/\./g, '-'); },
   userId(name) { return this.prefix + 'u-' + name.toLowerCase().replace(/_/g, '0u0'); },
 
@@ -740,6 +777,7 @@ const Net = {
   },
 
   start() {
+    this.coinKey = '';
     this.conns.forEach((c, i) => c.send({ t: 'start', mode: this.mode, index: this.index, players: this.members, you: i + 1 }));
     UI.hide();
     Game.start(this.mode, this.index, this.members.slice(), 0);
@@ -770,7 +808,8 @@ const Net = {
     } else if (d.t === 'state' && Game.online) {
       if (d.room !== Game.room) { Game.room = d.room; Game.loadArea(); }
       d.players.forEach((state, i) => Game.players[i] && Object.assign(Game.players[i], state));
-      Object.assign(Game, { enemies: d.enemies, coins: d.coins, earned: d.earned, time: d.time });
+      if (d.coins) Game.coins = d.coins;
+      Object.assign(Game, { enemies: d.enemies, earned: d.earned, time: d.time });
       Game.follow();
     } else if (d.t === 'end' && Game.online) Game.reward(d.won, d.coins);
   },
@@ -793,7 +832,12 @@ const Net = {
     if (!Game.running || this.clock < .05) return;
     this.clock = 0;
     const players = Game.players.map(({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }) => ({ x, y, vx, dir, atk, inv, ground, hp, dead, dash }));
-    for (const c of this.conns) c.send({ t: 'state', room: Game.room, players, enemies: Game.enemies, coins: Game.coins, earned: Game.earned, time: Game.time });
+    if (!this.conns.length) return;
+    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time };
+    // coins are only sent when one is collected or a new room starts
+    const coinKey = Game.room + ':' + Game.coins.length + ':' + this.conns.length;
+    if (coinKey !== this.coinKey) { this.coinKey = coinKey; msg.coins = Game.coins; }
+    for (const c of this.conns) c.send(msg);
   },
 
   sendEnd(won, coins) {
@@ -954,6 +998,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['1.7 - Smooth update', ['Backup and restore progress', 'Faster graphics', 'New dash icon']],
       ['1.6 - Codes update', ['Redeem codes for free coins and outfits']],
       ['1.5 - Dash update', ['Dash roll to dodge enemies']],
       ['1.4 - Server update', ['Host a server and set max players', 'Join by server IP', 'Server IP and ping (ms) in game']],
@@ -1007,10 +1052,36 @@ const UI = {
       ['SOUND: ' + onOff(d.sound), change(() => { d.sound = !d.sound; })],
       ['SCREEN SHAKE: ' + onOff(d.shake), change(() => { d.shake = !d.shake; })],
       ['BUTTON SIZE: ' + ['SMALL', 'NORMAL', 'BIG'][d.buttons], change(() => { d.buttons = (d.buttons + 1) % 3; UI.buttons(); })],
+      ['BACKUP PROGRESS', UI.backup],
+      ['RESTORE PROGRESS', UI.restore],
       ['EDIT PROFILE', UI.profile],
       ['BACK', UI.menu, 'gold']
     ]);
     $('fov').oninput = () => { d.fov = +$('fov').value; $('fovText').textContent = 'FOV: ' + d.fov; resize(); Save.store(); };
+  },
+  backup() {
+    UI.show('<h2>BACKUP CODE</h2><p>Copy this and save it in your notes or chat.</p><textarea id="bk" readonly></textarea><p id="copied"></p>', [
+      ['COPY', () => {
+        $('bk').select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        $('copied').textContent = ok ? 'Copied!' : 'Hold the code to copy it.';
+      }, 'gold'],
+      ['BACK', UI.settings]
+    ]);
+    $('bk').value = Save.export();
+  },
+  restore() {
+    UI.show('<h2>RESTORE</h2><p>Paste your backup code.</p><textarea id="bk"></textarea><p id="msg"></p>', [
+      ['RESTORE', () => {
+        if (!Save.import($('bk').value)) { $('msg').textContent = 'That code is not valid.'; return; }
+        Object.keys(SKINS).forEach(buildHero);
+        resize();
+        UI.buttons();
+        UI.menu();
+      }, 'gold'],
+      ['BACK', UI.settings]
+    ]);
   },
   buttons() {
     document.querySelectorAll('.btn').forEach(b => { b.style.scale = [.8, 1, 1.2][Save.data.buttons]; });
@@ -1163,7 +1234,7 @@ const KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp:
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && Game.running) { e.preventDefault(); if (!e.repeat) keys[k] = 1; } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; });
 addEventListener('keydown', e => { if (e.code === 'Escape' && Game.running) UI.pause(); });
-addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('contextmenu', e => { if (!/INPUT|TEXTAREA/.test(e.target.tagName)) e.preventDefault(); });
 $('pause').onclick = () => UI.pause();
 document.addEventListener('visibilitychange', () => { if (document.hidden && Game.running) UI.pause(); });
 
@@ -1171,6 +1242,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && Gam
 $('P').textContent = '';
 $('P').style.background = '#0007 url(' + makeSprite(['......................', '........kkk.kkk.......', '....kkkkwwskwwskkkk...', '...kwwskwwskwwskwwsk..', '...kwwskssdkssdkwwsk..', '...kssdkssdkssdkssdk..', '...kssdkssdkssdkssdk..', '...kssdkssdkssdkssdk..', '...kkkdkkkdkssdkssdk..', '..ksssdsssdsksdkssdk..', '.ksssssssssssksksssk..', '.kssssssskkkkkkkkksk..', '.kssssssksssssswwwk...', '.kssssskssssssswwwsk..', '.ksssssksssssssssssk..', '..ddddddddddddddddd...', '...kkkkkkkkkkkkkkk....', '......................', '......................'], { k: '#7a2d10' }).toDataURL() + ') center / 52px no-repeat';
 $('P').style.imageRendering = 'pixelated';
+
+// Pixel runner for the dash button
+$('D').textContent = '';
+$('D').style.background = '#0007 url(' + makeSprite([
+  '..........wwww..', '.........wwwwww.', 'wwwwww...wwwwww.', '....wwwwwwwwww..', '.......wwwwww...', 'wwwwwwwwwww.....', '......wwwwww....',
+  '.....wwwwwwwww..', '....wwww.wwwwwww', '...wwww....ww...', '..wwww....ww....', '.www.....ww.....', 'ww..............']).toDataURL() + ') center / 46px no-repeat';
+$('D').style.imageRendering = 'pixelated';
 
 // Start
 addEventListener('resize', resize);
