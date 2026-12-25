@@ -169,6 +169,15 @@ body.cursor canvas#game{cursor:crosshair}
 .recipe>span:first-child{width:28px;height:28px;flex-shrink:0}.recipe canvas{width:28px;height:28px;image-rendering:pixelated}
 .recipe>span:nth-child(2){flex:1;min-width:0}.recipe small{display:block;color:#b9a8e8;font-size:6px}
 .recipe .slot{height:32px}
+#worldlist{width:100%;max-width:440px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.worldrow{display:flex;gap:8px;align-items:center;padding:8px;border:3px solid #6a579c;background:#2a1f45;text-align:left}
+.worldrow span{flex:1;min-width:0;font-size:9px;line-height:1.8;overflow-wrap:anywhere}.worldrow small{display:block;font-size:7px;color:#b9a8e8}
+.worldrow button{padding:9px 10px;border:2px solid #fff;color:#fff;font:8px 'Press Start 2P',monospace;background:#c27a1a}.worldrow .del{background:#8f1f33}
+#advlist{width:100%;max-width:440px;display:grid;grid-template-columns:1fr 1fr;gap:6px;flex-shrink:0}
+#advlist div{display:flex;gap:6px;align-items:center;padding:6px;border:2px solid #6a579c;background:#140c1c;text-align:left;font-size:7px;line-height:1.6;color:#888}
+#advlist div.got{border-color:#ffd23f;color:#fff}#advlist b{font-size:12px;color:#ffd23f}#advlist small{display:block;font-size:6px;color:#b9a8e8}
+#toast{position:fixed;left:50%;top:40px;transform:translateX(-50%);padding:8px 14px;border:3px solid #ffd23f;background:#2a1f45ee;font:9px/1.8 'Press Start 2P',monospace;color:#fff;text-align:center;white-space:nowrap;pointer-events:none;z-index:1}
+#toast small{display:block;font-size:7px;color:#9fff7a}
 </style>
 </head>
 <body>
@@ -183,6 +192,7 @@ body.cursor canvas#game{cursor:crosshair}
   <button class="btn" id="D" aria-label="Dash">»</button>
   <button id="bagbtn" class="hidden" aria-label="Inventory"></button>
   <button id="use" class="hidden" aria-label="Place block"></button>
+  <div id="toast" class="hidden"></div>
   <button id="openbtn" class="hidden">OPEN</button>
   <div id="xpbar" class="hidden"></div>
   <div id="hotbar9" class="hidden"></div>
@@ -211,7 +221,7 @@ const CODES = {
 const Save = {
   key: 'lightning-alley-v1',
   data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true, stars: [], gender: 'boy', username: '', name: '',
-    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [], inv: [], blocks: [], hand: 0, dug: [], armor: {}, xp: 0, sharp: 0, plate: 0, cursor: false },
+    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [], inv: [], blocks: [], hand: 0, dug: [], armor: {}, xp: 0, sharp: 0, plate: 0, cursor: false, worlds: [], current: '', clock: 0, seed: 0, adv: {} },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
   },
@@ -232,6 +242,8 @@ const Save = {
     } catch (e) { return false; }
   },
   store() {
+    const world = Array.isArray(this.data.worlds) && this.data.worlds.find(w => w && w.id === this.data.current);
+    if (world) for (const f of ['inv', 'armor', 'xp', 'hand', 'sharp', 'plate', 'blocks', 'dug', 'clock', 'seed', 'adv']) world[f] = this.data[f];
     try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {}
   }
 };
@@ -471,6 +483,7 @@ const SKINS = {
   knight: { name: 'Iron Knight', price: 500, head: KNIGHT_HEAD, body: KNIGHT }
 };
 const ART = {
+  zombie: ['....kkkkk...', '...kGGGGGk..', '..kgggggggk.', '..kgrggrggk.', '..kggggggGk.', '...kgkkkgk..', '....kkkkk...', 'kkkkkBBBBk..', 'gggggbbbBBk.', 'kkkkkbbbbBk.', '....kbbbbBk.', '....kHHHHHk.', '....khhkhhk.', '....khhkhhk.', '...kkhkkhhk.', '...kkkk.kkk.'],
   bot: ['......rr......', '......kk......', '..kkkkkkkkkk..', '..kmmmmmmmmk..', '..kmrrmmrrmk..', '..kmmmmmmmmk..', '..kkkkkkkkkk..', '.kMmmmmmmmmMk.', 'kMkmyymmmmkMkk', 'kMkmmmmmmmkMk.', '.k.kMMMMMMk.k.', '...kMk..kMk...', '..kkkk..kkkk..'],
   slime: ['.....kkkk.....', '...kkggggkk...', '..kggwgggggk..', '.kggwggggggGk.', '.kgkkggggkkGk.', 'kggkwggggkwgGk', 'kgggggggggggGk', 'kGgggggggggGGk', '.kkkkkkkkkkkk.'],
   bat: ['k............k', 'kk....kk....kk', 'kPk..kppk..kPk', 'kPPkkppppkkPPk', 'kPPPpyppyPPPPk', '.kPkppppppkPk.', '..k.kpwwpk.k..', '.....kkkk.....'],
@@ -557,7 +570,7 @@ const WORLD = {
   plats: [[2250, 135, 50], [2350, 135, 50], [2850, 120, 90]],
   places: [['Town', 40], ['Farm', 660], ['Forest', 1360], ['Lake', 2160], ['Cave', 2680]],
   trees: [450, 530, 600, 1270, 1330, 1440, 1520, 1610, 1690, 1760, 1860, 1940, 2030, 2100, 2560, 2620],
-  enemies: [['slime', 1500], ['slime', 1700], ['slime', 1950], ['bat', 2800], ['bot', 2950], ['bat', 3100], ['bot', 3250]]
+  enemies: [] // monsters only come out at night
 };
 const STAGES = [
   { name: 'Pine Trail', theme: 'forest', len: 1500, pits: [[560, 60], [1050, 70]], plats: [[330, 130, 80], [700, 115, 90], [880, 80, 70]],
@@ -590,6 +603,7 @@ function resize() {
 
 const TYPES = {
   slime: { w: 14, h: 9, hp: 2, speed: 28, coin: 5 },
+  zombie: { w: 10, h: 16, hp: 4, speed: 26, coin: 6 },
   bot: { w: 14, h: 13, hp: 3, speed: 42, coin: 8 },
   bat: { w: 14, h: 8, hp: 2, speed: 48, coin: 10, fly: true },
   boss: { w: 32, h: 32, hp: 24, speed: 40, coin: 100 }
@@ -623,6 +637,7 @@ Game.start = function (mode, index, roster, me) {
   });
   this.p = this.players[this.me];
   this.note = null;
+  this.seed = 0; this.clock = 0; this.wasNight = false;
   this.loadArea();
   Life.reset();
   this.running = true;
@@ -644,6 +659,7 @@ Game.loadArea = function () {
     for (let i = 0; i < 14; i++) this.crops.push({ x: 750 + i * 34, t: i % 2 ? 20 : 8 });
     this.spawn = 20;
     this.trees = WORLD.trees.map(x => ({ x, hp: 4, t: 0, hit: 0 }));
+    if (Net.role !== 'client') { this.seed = Save.data.seed; this.clock = Save.data.clock; }
     if (Net.role !== 'client') this.dug = new Set((Save.data.dug || []).filter(k => typeof k === 'string'));
     // your own world keeps the blocks you placed
     if (Net.role !== 'client') this.blocks = (Save.data.blocks || []).filter(b => b && ITEMS[b.id] && isFinite(b.x) && isFinite(b.y)).slice(0, 120).map(b => ({ x: b.x, y: b.y, id: b.id, hp: 3 }));
@@ -893,6 +909,7 @@ Game.update = function (dt) {
   this.p.tools = this.mode === 'world' ? toolLevels() : { pick: 0, sword: 0, axe: 0 };
   this.p.aim = Save.data.cursor ? Life.aim : null;
   Life.update(dt);
+  Worlds.tick(dt);
   for (const p of this.players) { this.movePlayer(p, dt); if (!this.running) return; }
   const alive = this.players.filter(p => p.dead <= 0);
 
@@ -913,6 +930,10 @@ Game.update = function (dt) {
       if (e.type === 'boss') {
         e.jump -= dt;
         if (e.jump <= 0 && e.ground && near) { e.vy = -260; e.jump = 2.2; }
+      } else if (e.type === 'zombie') {
+        // zombies hop over walls and follow you into holes
+        const ahead = e.x + (e.vx > 0 ? e.w + 2 : -2);
+        if (e.ground && e.vx && Terrain.solid(colOf(ahead), Math.floor((e.y + e.h - 2 - GY) / TS))) e.vy = -235;
       } else if (e.ground && e.hit <= 0) {
         // Walking enemies stop at ledges
         const ahead = e.x + (e.vx > 0 ? e.w + 3 : -3);
@@ -931,7 +952,8 @@ Game.update = function (dt) {
   this.enemies = this.enemies.filter(e => {
     if (e.hp > 0 && e.y < (this.mode === 'world' ? GY + BOTTOM * TS : VH + 60)) return true;
     this.earned += TYPES[e.type].coin;
-    if (this.players[e.by]) Life.xp(this.players[e.by], { slime: 3, bot: 5, bat: 5, boss: 50 }[e.type]);
+    if (this.players[e.by]) Life.xp(this.players[e.by], { slime: 3, bot: 5, bat: 5, zombie: 5, boss: 50 }[e.type]);
+    if (this.players[e.by]) Worlds.flag(this.players[e.by], 'hunter');
     this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffffff', 12);
     Sfx.play('kill');
     return false;
@@ -1206,6 +1228,7 @@ Game.draw = function (time) {
   if (Save.data.graphics !== 'low') for (const q of this.parts) rect(q.x, q.y, 2, 2, q.color);
 
   g.setTransform(1, 0, 0, 1, 0, 0);
+  if (world) Worlds.sky(time, camY);
   rect(4, 4, 24, 24, '#1a1020');
   rect(6, 6, 20, 20, '#9fd96b');
   g.drawImage(Sprites[p.info.gender + '_' + p.info.skin + '_idle'], 2, 0, 12, 10, 6, 6, 20, 17);
@@ -1217,7 +1240,10 @@ Game.draw = function (time) {
   text('COINS ' + this.earned, VW - 6, 14, '#ffd23f', 'right');
   const where = this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : this.mode === 'world' ? 'OPEN WORLD' : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length;
   text(where, 6, 40, '#fff');
-  if (this.mode === 'world' && camY >= TS) text('DEPTH ' + Math.floor(camY / TS), 6, 52, '#5ff0ff');
+  if (this.mode === 'world') {
+    text((Worlds.isNight(this.clock) ? 'NIGHT ' : 'DAY ') + (1 + Math.floor(this.clock / CYCLE)), 6, 52, '#ffd23f');
+    if (camY >= TS) text('DEPTH ' + Math.floor(camY / TS), 6, 64, '#5ff0ff');
+  }
   if (this.mode === 'world') {
     // announce each new area for three seconds
     let area = 0;
@@ -1268,7 +1294,8 @@ const HEIGHTS = (() => {
 })();
 const colOf = x => Math.floor(x / TS);
 const surfaceY = x => GY - (HEIGHTS[Math.max(0, Math.min(COLS - 1, colOf(x)))] || 0) * TS;
-const rnd = (c, r) => { const n = Math.sin(c * 127.1 + r * 311.7) * 43758.5453; return n - Math.floor(n); };
+// each world has its own seed, so ores are in different places
+const rnd = (c, r) => { const n = Math.sin(c * 127.1 + r * 311.7 + (Game.seed || 0) * 74.7) * 43758.5453; return n - Math.floor(n); };
 
 const Terrain = {
   // The same world is generated on every phone; only dug tiles are saved and shared
@@ -1524,7 +1551,7 @@ const Net = {
   },
 
   receive(d) {
-    if (d.t === 'loot') { if (d.xp) { Save.data.xp += Math.max(0, Math.min(100, d.xp | 0)); Save.store(); } if (ITEMS.hasOwnProperty(d.id)) Game.got(d.id, Math.max(1, Math.min(64, d.n | 0))); return; }
+    if (d.t === 'loot') { if (d.flag === 'hunter' || d.flag === 'night') Save.data.adv['f_' + d.flag] = 1; if (d.xp) { Save.data.xp += Math.max(0, Math.min(100, d.xp | 0)); Save.store(); } if (ITEMS.hasOwnProperty(d.id)) Game.got(d.id, Math.max(1, Math.min(64, d.n | 0))); return; }
     if (d.t === 'chat') { this.hear(d.name, d.text); return; }
     if (d.t === 'pong') { this.ping = Math.round(performance.now() - d.at); return; }
     if (d.t === 'full') this.fail('That room is full or already playing.');
@@ -1541,6 +1568,8 @@ const Net = {
       if (d.dug) Game.dug = new Set(d.dug);
       Game.trees = d.trees || [];
       Game.animals = d.animals || [];
+      Game.clock = +d.clock || 0;
+      Game.seed = +d.seed || 0;
       Object.assign(Game, { crops: d.crops, enemies: d.enemies, earned: d.earned, time: d.time });
       Game.follow();
     } else if (d.t === 'end' && Game.online) Game.reward(d.won, d.coins);
@@ -1566,7 +1595,7 @@ const Net = {
     this.clock = 0;
     const players = Game.players.map(({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, tools }) => ({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, gear: tools.gear }));
     if (!this.conns.length) return;
-    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops, trees: Game.trees, animals: Game.animals };
+    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops, trees: Game.trees, animals: Game.animals, clock: Game.clock, seed: Game.seed };
     const blockKey = Game.blockVer + ':' + this.conns.length + ':' + Game.blocks.reduce((sum, b) => sum + b.hp, 0);
     if (blockKey !== this.blockKey) { this.blockKey = blockKey; msg.blocks = Game.blocks; }
     // coins are only sent when one is collected or a new room starts
@@ -1747,6 +1776,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['2.4 - Worlds update', ['Create and name your own worlds', 'Day and night with zombies', 'Advancements', 'Settings inside the pause menu']],
       ['2.3 - Farm and forge update', ['Animals, food and XP levels', 'Leather and iron armor', 'Crafting Table and Anvil menus', 'Hotbar and cursor mode']],
       ['2.2 - Mining update', ['Mountains and hills', 'Dig down into the mines', 'Pickaxe button mines left and right', 'Coal, iron and crystal ores', 'Pickaxes, swords and an axe']],
       ['2.1 - Animation update', ['Idle, walk, run and dash animations', 'Outfit preview box in the shop', 'Iron Knight now carries a shield']],
@@ -1843,7 +1873,7 @@ const UI = {
     document.querySelectorAll('.btn').forEach(b => { b.style.scale = [.8, 1, 1.2][Save.data.buttons]; });
   },
   single() {
-    UI.show('<h2>SINGLE PLAYER</h2>', [['STAGES', UI.stages, 'gold'], ['DUNGEONS', UI.dungeons], ['OPEN WORLD', () => UI.play('world', 0)], ['BACK', UI.menu]]);
+    UI.show('<h2>SINGLE PLAYER</h2>', [['STAGES', UI.stages, 'gold'], ['DUNGEONS', UI.dungeons], ['OPEN WORLD', () => UI.worlds()], ['BACK', UI.menu]]);
   },
   multiplayer() {
     Net.leave();
@@ -1943,6 +1973,7 @@ const UI = {
     $('tp').classList.toggle('hidden', !world);
     if (typeof Bag !== 'undefined') Bag.hud(!!world);
     if (typeof Life !== 'undefined') Life.hud(!!world);
+    if (typeof Worlds !== 'undefined') Worlds.hud(!!world);
     if (Game.mode === 'world' && Game.earned > Game.banked) {
       Save.data.coins += Game.earned - Game.banked;
       Game.banked = Game.earned;
@@ -2237,7 +2268,7 @@ const Bag = {
     if (sel && (ITEMS[sel].slot || ITEMS[sel].food)) button(ITEMS[sel].slot ? 'WEAR' : 'EAT', () => {
       if (ITEMS[sel].slot) Life.equip(sel);
       else if (Game.p.hp < Game.p.maxHp && Inv.remove(sel, 1)) {
-        if (Net.role === 'client' && Game.online) Net.host.send({ t: 'eat', id: sel }); else Life.eat(Game.p, sel);
+        if (Net.role === 'client' && Game.online) { Net.host.send({ t: 'eat', id: sel }); Save.data.adv.f_food = 1; } else Life.eat(Game.p, sel);
       }
       this.picked = -1; this.render();
     });
@@ -2369,6 +2400,7 @@ const Life = {
   },
   eat(p, id) {
     p.hp = Math.min(p.maxHp, p.hp + ITEMS[id].food);
+    if (p === Game.p) Save.data.adv.f_food = 1;
     if (p === Game.p) Sfx.play('coin');
   },
   // The PLACE button: build with blocks, eat food
@@ -2379,7 +2411,7 @@ const Life = {
     if (def.food) {
       if (p.hp >= p.maxHp) { Game.note = { text: 'HEALTH IS FULL', t: 1 }; return; }
       Inv.remove(item.id, 1);
-      if (remote) Net.host.send({ t: 'eat', id: item.id }); else this.eat(p, item.id);
+      if (remote) { Net.host.send({ t: 'eat', id: item.id }); Save.data.adv.f_food = 1; } else this.eat(p, item.id);
     } else if (def.block) {
       if (remote) { Inv.remove(item.id, 1); Net.host.send({ t: 'place', id: item.id, at }); }
       else if (Game.place(p, item.id, at)) Inv.remove(item.id, 1);
@@ -2541,6 +2573,210 @@ addEventListener('keydown', e => {
   Save.data.hand = +e.code[5] - 1;
 });
 $('openbtn').onclick = () => { const b = Life.nearStation(); if (b) { Sfx.unlock(); Life.station(b); } };
+</script>
+<script>
+// Saved worlds, day and night, advancements and the pause menu
+const FIELDS = { inv: [], armor: {}, xp: 0, hand: 0, sharp: 0, plate: 0, blocks: [], dug: [], clock: 0, seed: 0, adv: {} };
+const DAY = 240, NIGHT_END = 390, CYCLE = 420; // seconds: 4 minute day, 3 minute night
+
+const ADVANCEMENTS = [
+  ['wood', 'GETTING WOOD', 'Chop a tree', () => Inv.count('log') > 0],
+  ['planks', 'CARPENTER', 'Make planks', () => Inv.count('planks') > 0],
+  ['table', 'WORKSHOP', 'Place a Crafting Table', () => Game.blocks.some(b => b.id === 'table')],
+  ['pick', 'TIME TO MINE', 'Craft a pickaxe', () => toolLevels().pick > 0],
+  ['sword', 'ARMED', 'Craft a sword', () => toolLevels().sword > 0],
+  ['stone', 'STONE AGE', 'Mine stone', () => Inv.count('stone') > 0],
+  ['deep', 'DEEP DIVER', 'Reach depth 10', () => Game.p.y - GY >= 160],
+  ['iron', 'IRON FINDER', 'Mine iron', () => Inv.count('iron') > 0],
+  ['crystal', 'SHINY!', 'Mine a crystal', () => Inv.count('crystal') > 0],
+  ['armor', 'SUIT UP', 'Wear any armor', () => Object.keys(Save.data.armor).length > 0],
+  ['knight', 'IRON WALL', 'Wear full iron armor', () => toolLevels().gear === '2222'],
+  ['anvil', 'BLACKSMITH', 'Own or place an anvil', () => Inv.count('anvil') > 0 || Game.blocks.some(b => b.id === 'anvil')],
+  ['food', 'YUMMY', 'Eat some food', () => Save.data.adv.f_food],
+  ['hunter', 'MONSTER HUNTER', 'Defeat a monster', () => Save.data.adv.f_hunter],
+  ['night', 'SURVIVOR', 'Live through a night', () => Save.data.adv.f_night],
+  ['level', 'EXPERIENCED', 'Reach level 5', () => Life.levelOf(Save.data.xp) >= 5]
+];
+
+const copy = v => JSON.parse(JSON.stringify(v));
+const Worlds = {
+  list() {
+    const all = Array.isArray(Save.data.worlds) ? Save.data.worlds : [];
+    Save.data.worlds = all.filter(w => w && typeof w.id === 'string' && typeof w.name === 'string');
+    return Save.data.worlds;
+  },
+  // Progress from before worlds existed becomes "My World"
+  ensure() {
+    const list = this.list();
+    if (!list.length) {
+      const id = 'w' + Date.now();
+      list.push({ id, name: 'My World' });
+      Save.data.current = id;
+      Save.store();
+    } else if (!list.some(w => w.id === Save.data.current)) this.load(list[0]);
+  },
+  load(world) {
+    for (const [f, empty] of Object.entries(FIELDS)) {
+      const v = world[f], ok = v !== undefined && v !== null && typeof v === typeof empty && Array.isArray(v) === Array.isArray(empty);
+      Save.data[f] = copy(ok ? v : empty);
+    }
+    Save.data.current = world.id;
+    Save.store();
+  },
+  select(id) {
+    Save.store();
+    const world = this.list().find(w => w.id === id);
+    if (world && id !== Save.data.current) this.load(world);
+  },
+  create(name) {
+    Save.store();
+    const world = { id: 'w' + Date.now(), name: name.replace(/[^A-Za-z0-9 _'!-]/g, '').trim().slice(0, 18) || 'New World', seed: 1 + Math.floor(Math.random() * 99999) };
+    this.list().push(world);
+    this.load(world);
+  },
+  remove(id) {
+    Save.data.worlds = this.list().filter(w => w.id !== id);
+    if (Save.data.current === id) {
+      // drop the deleted progress before anything gets saved again
+      Save.data.current = '';
+      for (const [f, empty] of Object.entries(FIELDS)) Save.data[f] = copy(empty);
+    }
+    if (Save.data.worlds.length) this.ensure();
+    else Save.store();
+  },
+
+  // ---- day and night ----
+  darkness(clock) {
+    const t = clock % CYCLE;
+    return Math.max(0, Math.min(1, t < DAY + 15 ? (t - DAY + 15) / 30 : (CYCLE - t) / 30));
+  },
+  isNight(clock) { const t = clock % CYCLE; return t >= DAY && t < NIGHT_END; },
+  tick(dt) {
+    if (Game.mode !== 'world') return;
+    Game.clock += dt;
+    if ((this.saveIn = (this.saveIn || 0) - dt) <= 0) { this.saveIn = 3; Save.data.clock = Math.floor(Game.clock); Save.store(); }
+    const night = this.isNight(Game.clock);
+    if (Game.wasNight && !night) for (const p of Game.players) this.flag(p, 'night');
+    Game.wasNight = night;
+    if (!night) {
+      // monsters burn away in the morning
+      for (const e of Game.enemies) Game.burst(e.x + e.w / 2, e.y + e.h / 2, '#f2761e', 10);
+      Game.enemies = [];
+      return;
+    }
+    if ((this.spawnIn = (this.spawnIn || 0) - dt) > 0 || Game.enemies.length >= 2 + Game.players.length * 2) return;
+    this.spawnIn = 5;
+    const near = Game.players[Math.floor(Math.random() * Game.players.length)];
+    const x = Math.round(near.x + (Math.random() < .5 ? -1 : 1) * (170 + Math.random() * 90));
+    if (x < 10 || x > WORLD.len - 30 || Game.players.some(p => Math.abs(p.x - x) < 140)) return;
+    const z = makeEnemy('zombie', x);
+    z.y = surfaceY(x) - z.h - 16;
+    if (!Terrain.hits(z)) Game.enemies.push(z);
+  },
+  sky(time, camY) {
+    const dark = this.darkness(Game.clock);
+    if (!dark) return;
+    g.fillStyle = 'rgba(12,10,48,' + (dark * .55).toFixed(2) + ')';
+    g.fillRect(0, 0, VW, cv.height);
+    if (camY > 32) return;
+    g.globalAlpha = dark;
+    for (let i = 0; i < 24; i++) rect((i * 97 + 31) % VW, 4 + (i * 53) % 60, 1, Math.floor(time * 2 + i) % 7 ? 1 : 2, '#ffffff');
+    const mx = Math.round(VW * .72);
+    rect(mx, 22, 12, 12, '#f4f1d0'); rect(mx - 2, 24, 16, 8, '#f4f1d0'); rect(mx + 2, 25, 3, 3, '#d8d4ac'); rect(mx + 8, 29, 2, 2, '#d8d4ac');
+    g.globalAlpha = 1;
+  },
+
+  // ---- advancements ----
+  flag(p, name) {
+    if (p === Game.p) Save.data.adv['f_' + name] = 1;
+    else { const c = Net.conns[Game.players.indexOf(p) - 1]; if (c) c.send({ t: 'loot', flag: name }); }
+  },
+  checkIn: 0,
+  hud(world) {
+    const toast = $('toast');
+    if (!world) { toast.classList.add('hidden'); return; }
+    if (this.until && Date.now() > this.until) { toast.classList.add('hidden'); this.until = 0; }
+    if (this.until || Date.now() < this.checkIn) return;
+    this.checkIn = Date.now() + 700;
+    const got = ADVANCEMENTS.find(([id, , , test]) => !Save.data.adv[id] && test());
+    if (!got) return;
+    Save.data.adv[got[0]] = 1;
+    Save.data.xp += 5;
+    Save.store();
+    toast.innerHTML = '<small>ADVANCEMENT MADE!</small>' + got[1];
+    toast.classList.remove('hidden');
+    this.until = Date.now() + 3000;
+    Sfx.play('win');
+  }
+};
+
+// ---- screens ----
+UI.worlds = () => {
+  Worlds.ensure();
+  UI.show('<h2>WORLDS</h2><div id="worldlist"></div>', [['CREATE NEW WORLD', UI.createWorld, 'gold', Worlds.list().length >= 5], ['BACK', UI.single]]);
+  for (const w of Worlds.list()) {
+    const row = document.createElement('div'), current = w.id === Save.data.current;
+    row.className = 'worldrow';
+    const clock = (current ? Save.data.clock : w.clock) || 0;
+    row.innerHTML = '<span></span><button class="play">PLAY</button><button class="del" aria-label="Delete">X</button>';
+    row.firstChild.textContent = w.name;
+    row.firstChild.insertAdjacentHTML('beforeend', '<small>Day ' + (1 + Math.floor(clock / CYCLE)) + '</small>');
+    row.querySelector('.play').onclick = () => { Sfx.unlock(); Sfx.play('coin'); Worlds.select(w.id); UI.play('world', 0); };
+    row.querySelector('.del').onclick = () => UI.show('<h2>DELETE WORLD?</h2><p id="delname"></p><p>Its items and buildings will be lost.</p>', [
+      ['KEEP IT', UI.worlds, 'gold'], ['DELETE', () => { Worlds.remove(w.id); UI.worlds(); }]]);
+    row.querySelector('.del').addEventListener('click', () => { $('delname').textContent = w.name; });
+    $('worldlist').appendChild(row);
+  }
+};
+UI.createWorld = () => {
+  UI.show('<h2>CREATE WORLD</h2><p>Name your world</p><input id="wname" maxlength="18" placeholder="New World" autocomplete="off">', [
+    ['CREATE', () => { Worlds.create($('wname').value); UI.play('world', 0); }, 'gold'], ['BACK', UI.worlds]]);
+};
+UI.advancements = () => {
+  const done = ADVANCEMENTS.filter(([id]) => Save.data.adv[id]).length;
+  UI.show('<h2>ADVANCEMENTS</h2><p>' + done + ' / ' + ADVANCEMENTS.length + '</p><div id="advlist">' + ADVANCEMENTS.map(([id, name, how]) =>
+    '<div class="' + (Save.data.adv[id] ? 'got' : '') + '"><b>' + (Save.data.adv[id] ? '★' : '☆') + '</b><span>' + name + '<small>' + how + '</small></span></div>').join('') + '</div>',
+    [['BACK', UI.inGame ? UI.pauseMenu : UI.worlds, 'gold']]);
+  UI.keepHost();
+};
+
+UI.inGame = false;
+// Friends keep playing while the host has a menu open
+UI.keepHost = () => { if (UI.inGame) Game.running = Game.online && Net.role === 'host'; };
+UI.pause = () => { UI.inGame = true; UI.pauseMenu(); };
+UI.pauseMenu = () => {
+  const resume = () => { UI.inGame = false; UI.hide(); Game.running = true; };
+  const quit = () => {
+    UI.inGame = false;
+    if (Game.mode === 'world') { if (Net.role !== 'client') Save.data.clock = Math.floor(Game.clock); }
+    else if (!Game.online) Save.data.coins += Game.earned;
+    Save.store();
+    Game.online ? UI.multiplayer() : UI.menu();
+  };
+  const list = [['RESUME', resume, 'gold'], ['SETTINGS', UI.settings]];
+  if (Game.mode === 'world') list.push(['ADVANCEMENTS', UI.advancements]);
+  list.push(['HOW TO PLAY', UI.help], [Game.online ? 'LEAVE ROOM' : 'SAVE AND QUIT', quit]);
+  UI.show('<h2>' + (Game.online ? 'MENU' : 'PAUSED') + '</h2>' + (Game.online ? '<p>The game keeps going.</p>' : ''), list);
+  UI.keepHost();
+};
+// Settings and help opened from the pause menu go back to it
+for (const name of ['settings', 'help']) {
+  const original = UI[name];
+  UI[name] = () => {
+    original();
+    if (!UI.inGame) return;
+    for (const b of document.querySelectorAll('#screen .menu')) {
+      if (['BACKUP PROGRESS', 'RESTORE PROGRESS', 'EDIT PROFILE'].includes(b.textContent)) b.remove();
+      else if (b.textContent === 'BACK') b.onclick = UI.pauseMenu;
+    }
+    UI.keepHost();
+  };
+}
+{
+  const menu = UI.menu;
+  UI.menu = () => { UI.inGame = false; menu(); };
+}
+Worlds.ensure();
 </script>
 </body>
 </html>
