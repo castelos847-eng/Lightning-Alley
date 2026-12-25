@@ -483,12 +483,17 @@ const SKINS = {
   knight: { name: 'Iron Knight', price: 500, head: KNIGHT_HEAD, body: KNIGHT }
 };
 const ART = {
+  shroom: ['....kkkk....', '..kkrrrrkk..', '.krrwwrrrrk.', 'krrrwwrrwwrk', 'krwwrrrrwwrk', 'kkkkkkkkkkkk', '..ksssssssk.', '..kskssskssk', '..ksssssssk.', '..kssskkssk.', '...kkkkkkk..', '..kkk...kkk.'],
+  boar: ['......kkkkk.....', '....kkHHHHHkk...', '..kkhhhhhhhhhkk.', '.khrhhhhhhhhhhhk', 'kddhhhhhhhhhhhhk', 'kddkhhhhhhhhhhk.', '.kwkkhhhhhhhhk..', '.w...khkkkkhk...', '.....khk..khk...', '.....kkk..kkk...'],
   zombie: ['....kkkkk...', '...kGGGGGk..', '..kgggggggk.', '..kgrggrggk.', '..kggggggGk.', '...kgkkkgk..', '....kkkkk...', 'kkkkkBBBBk..', 'gggggbbbBBk.', 'kkkkkbbbbBk.', '....kbbbbBk.', '....kHHHHHk.', '....khhkhhk.', '....khhkhhk.', '...kkhkkhhk.', '...kkkk.kkk.'],
   bot: ['......rr......', '......kk......', '..kkkkkkkkkk..', '..kmmmmmmmmk..', '..kmrrmmrrmk..', '..kmmmmmmmmk..', '..kkkkkkkkkk..', '.kMmmmmmmmmMk.', 'kMkmyymmmmkMkk', 'kMkmmmmmmmkMk.', '.k.kMMMMMMk.k.', '...kMk..kMk...', '..kkkk..kkkk..'],
   slime: ['.....kkkk.....', '...kkggggkk...', '..kggwgggggk..', '.kggwggggggGk.', '.kgkkggggkkGk.', 'kggkwggggkwgGk', 'kgggggggggggGk', 'kGgggggggggGGk', '.kkkkkkkkkkkk.'],
   bat: ['k............k', 'kk....kk....kk', 'kPk..kppk..kPk', 'kPPkkppppkkPPk', 'kPPPpyppyPPPPk', '.kPkppppppkPk.', '..k.kpwwpk.k..', '.....kkkk.....'],
   boss: ['.kk..........kk.', '.kyk........kyk.', '.kyykkkkkkkkyyk.', '..kpppppppppppk.', '..kpwwpppppwwpk.', '..kpwrpppppwrpk.', '..kpppppppppppk.', '..kppkwkwkwkppk.', '.kkPPPPPPPPPPkk.', 'kPPkpppppppkPPk.', 'kPPkppyyypppkPPk', 'kssk ppppppkkssk', '.kk.kPPPPPPk.kk.', '....kPPkkPPk....', '...kPPk..kPPk...', '..kkkkk..kkkkk..']
 };
+
+// The Zombie King is a giant zombie with a crown
+ART.king = ['..y..y..y...........', '..yy.yy.yy..........', '..yyyyyyyy..........'].concat(ART.zombie.flatMap(row => { const wide = [...row].map(c => c + c).join(''); return [wide, wide]; }));
 
 function makeSprite(rows, extra) {
   const pal = Object.assign({}, PAL, extra), c = document.createElement('canvas');
@@ -513,14 +518,24 @@ const LEGS = {
 const SHIELD = ['.kkkk.', 'kwwmmk', 'kwrrmk', 'kmrrMk', 'kmmmMk', '.kmMk.', '..kk..'];
 
 // One frame: head and body can be nudged for breathing, leaning and bouncing
-function heroFrame(skin, girl, head, body, f) {
-  const colors = SKINS[skin], c = document.createElement('canvas'), x = c.getContext('2d');
+// Armor repaints the matching pixels of the body part it covers, so it always fits the pose
+const METAL = { A: '#b06a30', Z: '#70401c', Q: '#cfd8eb', U: '#7f8aa8' };
+const paint = (row, tier, keep, shade) => tier === '0' ? row : [...row].map(ch => keep.includes(ch) ? ch : (tier === '2' ? 'QU' : 'AZ')[shade]).join('');
+function heroFrame(skin, girl, head, body, f, gear = '0000') {
+  const colors = Object.assign({}, METAL, SKINS[skin]), c = document.createElement('canvas'), x = c.getContext('2d');
   c.width = 16; c.height = 17;
   const rows = body[f.body || 'idle'].slice();
   if (f.legs) {
     const [a, z] = skin === 'knight' ? ['m', 'M'] : girl ? ['s', 'w'] : ['H', 'H'];
     LEGS[f.legs].forEach((row, i) => rows[5 + i] = row.replace(/a/g, a).replace(/z/g, z));
   }
+  const [helm, chest, legs, boots] = gear;
+  for (let i = 0; i < 4; i++) rows[i] = paint(rows[i], chest, skin === 'knight' ? '.ksr' : '.ks', i === 3 ? 1 : 0);
+  for (let i = 4; i < 6; i++) rows[i] = paint(rows[i], legs, '.kr', i === 4 ? 1 : 0);
+  rows[6] = paint(rows[6], boots, '.kr', 0);
+  if (boots !== '0') rows[7] = rows[7].replace(/k(?=k)/g, boots === '2' ? 'U' : 'Z');
+  // the helmet covers the top of the head and leaves the face open
+  head = head.map((row, i) => i < 1 || i > 4 ? row : paint(row, helm, '.ksdr', i === 4 ? 1 : 0));
   const up = f.up || 0;
   x.drawImage(makeSprite(rows.slice(0, 5), colors), f.bx || 0, 9 - up);
   x.drawImage(makeSprite(rows.slice(5), colors), 0, 14 - up);
@@ -602,6 +617,9 @@ function resize() {
 }
 
 const TYPES = {
+  shroom: { w: 12, h: 12, hp: 3, speed: 30, coin: 8 },
+  boar: { w: 16, h: 10, hp: 4, speed: 58, coin: 7 },
+  king: { w: 20, h: 32, hp: 30, speed: 24, coin: 80 },
   slime: { w: 14, h: 9, hp: 2, speed: 28, coin: 5 },
   zombie: { w: 10, h: 16, hp: 4, speed: 26, coin: 6 },
   bot: { w: 14, h: 13, hp: 3, speed: 42, coin: 8 },
@@ -637,7 +655,7 @@ Game.start = function (mode, index, roster, me) {
   });
   this.p = this.players[this.me];
   this.note = null;
-  this.seed = 0; this.clock = 0; this.wasNight = false;
+  this.seed = 0; this.clock = 0; this.wasNight = false; this.raidDay = 0;
   this.loadArea();
   Life.reset();
   this.running = true;
@@ -695,7 +713,7 @@ Game.loadArea = function () {
 
 // Placed blocks can be stood on
 Game.rebuild = function () {
-  this.solids = this.base.concat(this.blocks.map(b => ({ x: b.x, y: b.y, w: 16 })));
+  this.solids = this.base.concat(this.blocks.filter(b => b.id !== 'torch').map(b => ({ x: b.x, y: b.y, w: 16 })));
 };
 Game.blocksChanged = function () {
   this.blockVer++;
@@ -703,7 +721,7 @@ Game.blocksChanged = function () {
   if (Net.role !== 'client') { Save.data.blocks = this.blocks.map(({ x, y, id }) => ({ x, y, id })); Save.store(); }
 };
 Game.place = function (p, id, at) {
-  if (this.mode !== 'world' || p.dead > 0 || !ITEMS[id] || !ITEMS[id].block || this.blocks.length >= 120) return false;
+  if (this.mode !== 'world' || p.dead > 0 || !ITEMS[id] || !ITEMS[id].block || this.blocks.length >= 300) return false;
   let c, r;
   if (at) {
     // cursor mode: the exact tile, if it is close and touches something
@@ -717,8 +735,11 @@ Game.place = function (p, id, at) {
     if (Terrain.solid(c, r)) { for (let n = 0; n < 3 && Terrain.solid(c, r); n++) r--; }
     else for (let n = 0; n < 6 && !Terrain.solid(c, r + 1); n++) r++;
   }
+  const torch = id === 'torch', taken = () => Terrain.solid(c, r) || this.blocks.some(b => b.x === c * TS && b.y === GY + r * TS);
+  // in a narrow tunnel a torch goes where you are standing
+  if (torch && !at && taken()) { c = colOf(p.x + p.w / 2); r = Math.floor((p.y + p.h - 1 - GY) / TS); }
   const x = c * TS, y = GY + r * TS;
-  if (c < 0 || x > this.level.len - 16 || Terrain.solid(c, r) || this.players.some(o => overlap(o, { x, y, w: 16, h: 16 }))) return false;
+  if (c < 0 || x > this.level.len - 16 || taken() || (!torch && this.players.some(o => overlap(o, { x, y, w: 16, h: 16 })))) return false;
   this.blocks.push({ x, y, id, hp: 3 });
   this.blocksChanged();
   return true;
@@ -735,12 +756,15 @@ Game.got = function (id, n) {
 Game.chop = function (p, box, blocksOnly) {
   const tree = !blocksOnly && this.trees.find(t => t.hp > 0 && overlap(box, { x: t.x - 5, y: surfaceY(t.x) - 40, w: 10, h: 58 }));
   if (tree) {
-    tree.hp = Math.max(0, tree.hp - 1 - p.tools.axe); tree.hit = .2;
+    tree.hp = Math.max(0, tree.hp - 1 - axeLevel(p.held)); tree.hit = .2;
     this.burst(tree.x, surfaceY(tree.x) - 12, '#a9743f', 5);
     if (!tree.hp) { tree.t = 30; this.burst(tree.x, surfaceY(tree.x) - 35, '#63c74d', 14); this.give(p, 'log', 3); }
     return;
   }
-  const block = this.blocks.find(b => overlap(box, { x: b.x, y: b.y, w: 16, h: 16 }));
+  // torches are only hit when nothing else is in the way
+  const hit = b => overlap(box, { x: b.x, y: b.y, w: 16, h: 16 });
+  const ahead = [1, 7, 11].some(n => [p.y + 12, p.y + 3].some(y => Terrain.at(colOf((p.dir > 0 ? p.x + p.w : p.x) + p.dir * n), Math.floor((y - GY) / TS))));
+  const block = this.blocks.find(b => b.id !== 'torch' && hit(b)) || (ahead && !blocksOnly ? null : this.blocks.find(hit));
   if (!block) {
     // nothing else in reach: dig the ground in front, at head or foot level
     // look a little further each step, so the wall beside you is always found
@@ -754,7 +778,7 @@ Game.chop = function (p, box, blocksOnly) {
     }
     return;
   }
-  block.hp--;
+  block.hp -= block.id === 'torch' ? 3 : 1;
   this.burst(block.x + 8, block.y + 8, '#d9a066', 5);
   if (block.hp > 0) return;
   this.blocks.splice(this.blocks.indexOf(block), 1);
@@ -868,7 +892,7 @@ Game.movePlayer = function (p, dt) {
       if (this.mode === 'world') Life.punch(p, box);
       for (const e of this.enemies) if (overlap(box, e)) {
         e.by = this.players.indexOf(p);
-        e.hp -= 1 + p.info.power + p.tools.sword;
+        e.hp -= 1 + p.info.power + (this.mode === 'world' ? swordLevel(p) : 0);
         e.hit = .25; e.vx = p.dir * (e.type === 'boss' ? 30 : 120); e.vy = e.type === 'boss' ? e.vy : -90;
         this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffd23f', 6); this.shake = .08;
       }
@@ -877,6 +901,8 @@ Game.movePlayer = function (p, dt) {
   // the down button digs under your feet
   p.mine -= dt;
   // holding the pickaxe button keeps mining the way you face
+  if ((k.M || k.S) && p.cool <= 0) p.digging = true;
+  else if (k.P) p.digging = false;
   if (k.M && this.mode === 'world' && p.cool <= 0 && p.aim) {
     p.mine = .25; p.cool = .25;
     if (p === this.p) Sfx.play('punch');
@@ -907,9 +933,11 @@ Game.update = function (dt) {
   this.time += dt;
   this.shake -= dt;
   this.p.tools = this.mode === 'world' ? toolLevels() : { pick: 0, sword: 0, axe: 0 };
+  this.p.held = this.mode === 'world' ? this.p.tools.held : '';
   this.p.aim = Save.data.cursor ? Life.aim : null;
   Life.update(dt);
   Worlds.tick(dt);
+  Monsters.update(dt);
   for (const p of this.players) { this.movePlayer(p, dt); if (!this.running) return; }
   const alive = this.players.filter(p => p.dead <= 0);
 
@@ -930,8 +958,8 @@ Game.update = function (dt) {
       if (e.type === 'boss') {
         e.jump -= dt;
         if (e.jump <= 0 && e.ground && near) { e.vy = -260; e.jump = 2.2; }
-      } else if (e.type === 'zombie') {
-        // zombies hop over walls and follow you into holes
+      } else if (this.mode === 'world') {
+        // monsters hop over walls and follow you into holes
         const ahead = e.x + (e.vx > 0 ? e.w + 2 : -2);
         if (e.ground && e.vx && Terrain.solid(colOf(ahead), Math.floor((e.y + e.h - 2 - GY) / TS))) e.vy = -235;
       } else if (e.ground && e.hit <= 0) {
@@ -952,7 +980,8 @@ Game.update = function (dt) {
   this.enemies = this.enemies.filter(e => {
     if (e.hp > 0 && e.y < (this.mode === 'world' ? GY + BOTTOM * TS : VH + 60)) return true;
     this.earned += TYPES[e.type].coin;
-    if (this.players[e.by]) Life.xp(this.players[e.by], { slime: 3, bot: 5, bat: 5, zombie: 5, boss: 50 }[e.type]);
+    if (this.players[e.by]) Life.xp(this.players[e.by], { slime: 3, bot: 5, bat: 5, zombie: 5, shroom: 6, boar: 4, king: 40, boss: 50 }[e.type]);
+    Monsters.reward(e);
     if (this.players[e.by]) Worlds.flag(this.players[e.by], 'hunter');
     this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffffff', 12);
     Sfx.play('kill');
@@ -1156,6 +1185,7 @@ Game.draw = function (time) {
     }
     for (const b of this.blocks) {
       if (b.x < cam - 16 || b.x > cam + VW) continue;
+      if (b.id === 'torch') rect(b.x + 7 + Math.round(Math.sin(time * 14 + b.x)), b.y + 1, 2, 2, '#ffd23f');
       if (!cache['item' + b.id]) cache['item' + b.id] = makeSprite(ITEMS[b.id].art, ITEMS[b.id].pal);
       g.drawImage(cache['item' + b.id], b.x, b.y, 16, 16);
       for (let i = 0; i < 3 - (b.hp === undefined ? 3 : b.hp); i++) rect(b.x + 4 + i * 4, b.y + 4 + i * 3, 2, 6, '#1a1020');
@@ -1213,22 +1243,14 @@ Game.draw = function (time) {
       g.drawImage(img, -8, -9);
       g.restore();
     } else sprite(img, p.x - 3, p.y + p.h - 17, p.dir < 0);
-    // the pickaxe swings toward the side you are facing
-    if (p.mine > 0 && p.dash <= 0) {
-      g.save();
-      g.translate(Math.round(p.x + p.w / 2 + p.dir * 4), Math.round(p.y + 11));
-      g.scale(p.dir, 1);
-      g.rotate(-.9 + (1 - p.mine / .25) * 1.9);
-      g.drawImage(pickImage(p === this.p ? toolLevels().pick : 1), -2, -12);
-      g.restore();
-    }
+    drawHeld(p);
     if (this.online) text(p.info.name, p.x + 5, p.y - 5, p === this.p ? '#ffd23f' : '#fff', 'center');
   }
   const p = this.p;
   if (Save.data.graphics !== 'low') for (const q of this.parts) rect(q.x, q.y, 2, 2, q.color);
 
   g.setTransform(1, 0, 0, 1, 0, 0);
-  if (world) Worlds.sky(time, camY);
+  if (world) { Light.draw(camY, time); Worlds.sky(time, camY); Monsters.banner(); }
   rect(4, 4, 24, 24, '#1a1020');
   rect(6, 6, 20, 20, '#9fd96b');
   g.drawImage(Sprites[p.info.gender + '_' + p.info.skin + '_idle'], 2, 0, 12, 10, 6, 6, 20, 17);
@@ -1318,7 +1340,7 @@ const Terrain = {
   at(c, r) { return Game.dug.has(c + ',' + r) ? 0 : this.made(c, r); },
   solid(c, r) {
     if (this.at(c, r)) return true;
-    return Game.blocks.some(b => b.x === c * TS && b.y === GY + r * TS);
+    return Game.blocks.some(b => b.id !== 'torch' && b.x === c * TS && b.y === GY + r * TS);
   },
   hits(o) {
     for (let c = colOf(o.x); c <= colOf(o.x + o.w - .01); c++) {
@@ -1352,7 +1374,7 @@ const Terrain = {
   dig(p, c, r) {
     const type = this.at(c, r), t = TILES[type];
     if (!t || type === 9) return;
-    const pick = p.tools.pick;
+    const pick = p.digging ? p.tools.pick : pickLevel(p.held);
     if (pick < t.tier) {
       if (p === Game.p) Game.note = { text: t.tier === 2 ? 'NEED STONE PICKAXE' : 'NEED IRON PICKAXE', t: 1.2 };
       return;
@@ -1404,10 +1426,12 @@ function toolLevels() {
   const has = id => Inv.count(id) > 0;
   return {
     pick: has('ipick') ? 3 : has('spick') ? 2 : has('wpick') ? 1 : 0,
-    sword: (has('isword') ? 3 : has('ssword') ? 2 : has('wsword') ? 1 : 0) + (has('isword') || has('ssword') || has('wsword') ? Save.data.sharp : 0),
+    sword: has('isword') ? 3 : has('ssword') ? 2 : has('wsword') ? 1 : 0,
     axe: has('iaxe') ? 3 : has('axe') ? 1 : 0,
     gear: ['head', 'body', 'legs', 'feet'].map(s => { const id = Save.data.armor[s]; return !id ? '0' : id[0] === 'i' ? '2' : '1'; }).join(''),
-    plate: Save.data.plate
+    plate: Save.data.plate,
+    sharp: Save.data.sharp,
+    held: (Inv.clean()[Save.data.hand] || {}).id || ''
   };
 }
 for (const id of ['wpick', 'spick', 'ipick']) ITEMS[id].art = PICK_SIDE;
@@ -1501,7 +1525,8 @@ const Net = {
         const player = Game.players[this.conns.indexOf(c) + 1];
         if (!player) return;
         const level = (v, max) => Math.max(0, Math.min(max, v | 0));
-        if (d.tools) player.tools = { pick: level(d.tools.pick, 3), sword: level(d.tools.sword, 6), axe: level(d.tools.axe, 3), gear: /^[012]{4}$/.test(d.tools.gear) ? d.tools.gear : '0000', plate: level(d.tools.plate, 3) };
+        if (d.tools) player.tools = { pick: level(d.tools.pick, 3), sword: level(d.tools.sword, 6), axe: level(d.tools.axe, 3), gear: /^[012]{4}$/.test(d.tools.gear) ? d.tools.gear : '0000', plate: level(d.tools.plate, 3), sharp: level(d.tools.sharp, 3) };
+        player.held = ITEMS.hasOwnProperty(d.tools && d.tools.held) ? d.tools.held : '';
         player.aim = d.aim ? { c: d.aim.c | 0, r: d.aim.r | 0 } : null;
         for (const k of ['L', 'R', 'J', 'P', 'D', 'S', 'M']) {
           if (!d[k]) player.keys[k] = 0;
@@ -1551,7 +1576,7 @@ const Net = {
   },
 
   receive(d) {
-    if (d.t === 'loot') { if (d.flag === 'hunter' || d.flag === 'night') Save.data.adv['f_' + d.flag] = 1; if (d.xp) { Save.data.xp += Math.max(0, Math.min(100, d.xp | 0)); Save.store(); } if (ITEMS.hasOwnProperty(d.id)) Game.got(d.id, Math.max(1, Math.min(64, d.n | 0))); return; }
+    if (d.t === 'loot') { if (d.flag === 'hunter' || d.flag === 'night' || d.flag === 'raid') Save.data.adv['f_' + d.flag] = 1; if (d.xp) { Save.data.xp += Math.max(0, Math.min(100, d.xp | 0)); Save.store(); } if (ITEMS.hasOwnProperty(d.id)) Game.got(d.id, Math.max(1, Math.min(64, d.n | 0))); return; }
     if (d.t === 'chat') { this.hear(d.name, d.text); return; }
     if (d.t === 'pong') { this.ping = Math.round(performance.now() - d.at); return; }
     if (d.t === 'full') this.fail('That room is full or already playing.');
@@ -1562,13 +1587,14 @@ const Net = {
       Game.me = d.you; Game.p = Game.players[d.you];
     } else if (d.t === 'state' && Game.online) {
       if (d.room !== Game.room) { Game.room = d.room; Game.loadArea(); }
-      d.players.forEach((state, i) => Game.players[i] && Object.assign(Game.players[i], state, { tools: Object.assign({}, Game.players[i].tools, { gear: state.gear }) }));
+      d.players.forEach((state, i) => Game.players[i] && Object.assign(Game.players[i], state, { tools: Object.assign({}, Game.players[i].tools, { gear: state.gear, pick: 0 }) }));
       if (d.coins) Game.coins = d.coins;
       if (d.blocks) Game.blocks = d.blocks;
       if (d.dug) Game.dug = new Set(d.dug);
       Game.trees = d.trees || [];
       Game.animals = d.animals || [];
       Game.clock = +d.clock || 0;
+      Game.raidDay = d.raid | 0;
       Game.seed = +d.seed || 0;
       Object.assign(Game, { crops: d.crops, enemies: d.enemies, earned: d.earned, time: d.time });
       Game.follow();
@@ -1593,9 +1619,9 @@ const Net = {
     this.clock += dt;
     if (!Game.running || this.clock < .05) return;
     this.clock = 0;
-    const players = Game.players.map(({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, tools }) => ({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, gear: tools.gear }));
+    const players = Game.players.map(({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, tools }) => ({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, gear: tools.gear, held: Game.players.find(o => o.tools === tools).held }));
     if (!this.conns.length) return;
-    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops, trees: Game.trees, animals: Game.animals, clock: Game.clock, seed: Game.seed };
+    const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops, trees: Game.trees, animals: Game.animals, clock: Game.clock, seed: Game.seed, raid: Game.raidDay };
     const blockKey = Game.blockVer + ':' + this.conns.length + ':' + Game.blocks.reduce((sum, b) => sum + b.hp, 0);
     if (blockKey !== this.blockKey) { this.blockKey = blockKey; msg.blocks = Game.blocks; }
     // coins are only sent when one is collected or a new room starts
@@ -1776,6 +1802,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['2.5 - Darkness update', ['Torches and dark caves', 'Boom Shrooms, Wild Boars and the Zombie King', 'Held items show in your hand', 'Armor fits every outfit']],
       ['2.4 - Worlds update', ['Create and name your own worlds', 'Day and night with zombies', 'Advancements', 'Settings inside the pause menu']],
       ['2.3 - Farm and forge update', ['Animals, food and XP levels', 'Leather and iron armor', 'Crafting Table and Anvil menus', 'Hotbar and cursor mode']],
       ['2.2 - Mining update', ['Mountains and hills', 'Dig down into the mines', 'Pickaxe button mines left and right', 'Coal, iron and crystal ores', 'Pickaxes, swords and an axe']],
@@ -2066,7 +2093,7 @@ const UI = {
     requestAnimationFrame(draw);
   },
   help() {
-    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Open World: punch round trees to get logs.<br>Open the bag to craft. Tap the item button to place, punch a block to break it.<br>Punch the ground to dig. ▼ digs under you.<br>Hold the pickaxe button to mine the side you face.<br>Tap a placed Crafting Table or Anvil to use it.<br>Hunt animals for food and leather.<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
+    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Open World: punch round trees to get logs.<br>Open the bag to craft. Tap the item button to place, punch a block to break it.<br>Punch the ground to dig. ▼ digs under you.<br>Hold the pickaxe button to mine the side you face.<br>Tap a placed Crafting Table or Anvil to use it.<br>Hunt animals for food and leather.<br>Pick an item in the hotbar to hold it. Torches keep monsters away.<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
   },
   pause() {
     if (Game.online) {
@@ -2175,7 +2202,7 @@ const Bag = {
   close() { UI.hide(); Game.running = true; },
   recipe() {
     const used = this.grid.filter(Boolean);
-    return RECIPES.find(r => r.cells === used.length && used.every(id => r.need[id]));
+    return RECIPES.find(r => r.cells === used.length && Object.entries(r.need).every(([id, n]) => used.filter(u => u === id).length === n));
   },
   nearBench() { return Game.blocks.some(b => b.id === 'table' && Math.abs(b.x - Game.p.x) < 64 && Math.abs(b.y - Game.p.y) < 48); },
   can(r) { return (!r.bench || this.nearBench()) && Object.entries(r.need).every(([id, n]) => Inv.count(id) >= n); },
@@ -2355,7 +2382,7 @@ const Life = {
   punch(p, box) {
     for (const a of Game.animals) {
       if (a.hp <= 0 || a.hit > 0 || !overlap(box, a)) continue;
-      a.hp -= 1 + p.tools.sword;
+      a.hp -= 1 + swordLevel(p);
       a.hit = .4; a.vx = p.dir * 60; a.vy = -120;
       Game.burst(a.x + a.w / 2, a.y + 4, '#ffffff', 6);
       if (a.hp > 0) continue;
@@ -2417,23 +2444,14 @@ const Life = {
       else if (Game.place(p, item.id, at)) Inv.remove(item.id, 1);
     }
   },
-  // Hero picture with armor colors painted over it
+  // Hero picture wearing armor
   dressed(key, gear) {
     if (!gear || gear === '0000') return Sprites[key];
     const id = 'gear' + key + gear;
     if (!cache[id]) {
-      const img = Sprites[key], c = document.createElement('canvas'), x = c.getContext('2d');
-      c.width = img.width; c.height = img.height;
-      x.drawImage(img, 0, 0);
-      x.globalCompositeOperation = 'source-atop';
-      [[0, 5], [9, 5], [14, 2], [16, 1]].forEach(([y, h], i) => {
-        if (gear[i] === '0') return;
-        x.fillStyle = gear[i] === '2' ? '#cfd8ebee' : '#a8622cee';
-        x.fillRect(0, y, c.width, h);
-        x.fillStyle = gear[i] === '2' ? '#7f8aa8' : '#6b3a18';
-        x.fillRect(0, y + h - 1, c.width, 1);
-      });
-      cache[id] = c;
+      const [gender, skin, frame] = key.split('_'), girl = gender === 'girl';
+      const { head = girl ? GIRL_HEAD : HEAD, body = girl ? GIRL : HERO } = SKINS[skin];
+      cache[id] = heroFrame(skin, girl, head, body, FRAMES[frame], gear);
     }
     return cache[id];
   },
@@ -2659,9 +2677,12 @@ const Worlds = {
     if (Game.wasNight && !night) for (const p of Game.players) this.flag(p, 'night');
     Game.wasNight = night;
     if (!night) {
-      // monsters burn away in the morning
-      for (const e of Game.enemies) Game.burst(e.x + e.w / 2, e.y + e.h / 2, '#f2761e', 10);
-      Game.enemies = [];
+      // monsters in the open burn away in the morning; cave monsters stay
+      Game.enemies = Game.enemies.filter(e => {
+        if (e.y > surfaceY(e.x) + 24) return true;
+        Game.burst(e.x + e.w / 2, e.y + e.h / 2, '#f2761e', 10);
+        return false;
+      });
       return;
     }
     if ((this.spawnIn = (this.spawnIn || 0) - dt) > 0 || Game.enemies.length >= 2 + Game.players.length * 2) return;
@@ -2669,15 +2690,13 @@ const Worlds = {
     const near = Game.players[Math.floor(Math.random() * Game.players.length)];
     const x = Math.round(near.x + (Math.random() < .5 ? -1 : 1) * (170 + Math.random() * 90));
     if (x < 10 || x > WORLD.len - 30 || Game.players.some(p => Math.abs(p.x - x) < 140)) return;
-    const z = makeEnemy('zombie', x);
+    const z = makeEnemy(Monsters.pick(), x);
     z.y = surfaceY(x) - z.h - 16;
-    if (!Terrain.hits(z)) Game.enemies.push(z);
+    if (!Terrain.hits(z) && !Light.lit(x, surfaceY(x) - 8)) Game.enemies.push(z);
   },
   sky(time, camY) {
     const dark = this.darkness(Game.clock);
     if (!dark) return;
-    g.fillStyle = 'rgba(12,10,48,' + (dark * .55).toFixed(2) + ')';
-    g.fillRect(0, 0, VW, cv.height);
     if (camY > 32) return;
     g.globalAlpha = dark;
     for (let i = 0; i < 24; i++) rect((i * 97 + 31) % VW, 4 + (i * 53) % 60, 1, Math.floor(time * 2 + i) % 7 ? 1 : 2, '#ffffff');
@@ -2777,6 +2796,140 @@ for (const name of ['settings', 'help']) {
   UI.menu = () => { UI.inGame = false; menu(); };
 }
 Worlds.ensure();
+</script>
+<script>
+// Torches, darkness, new monsters and boss raids
+ITEMS.torch = { block: true, name: 'TORCH', art: ['.....yy.....', '....yrry....', '....ywwy....', '.....yy.....', '....kkkk....', '.....hh.....', '.....hh.....', '.....hh.....', '.....hh.....', '.....hh.....', '.....HH.....', '............'] };
+RECIPES.splice(2, 0, { need: { coal: 1, planks: 1 }, cells: 2, out: 'torch', n: 4 });
+ADVANCEMENTS.push(['light', 'LET THERE BE LIGHT', 'Place a torch', () => Game.blocks.some(b => b.id === 'torch')],
+  ['raid', 'RAID HERO', 'Defeat the Zombie King', () => Save.data.adv.f_raid]);
+
+// What the item in a hero's hand can do
+const pickLevel = id => ({ wpick: 1, spick: 2, ipick: 3 }[id] || 0);
+const swordLevel = p => { const n = { wsword: 1, ssword: 2, isword: 3 }[p.held] || 0; return n ? n + (p.tools.sharp || 0) : 0; };
+const axeLevel = id => ({ axe: 1, iaxe: 3 }[id] || 0);
+
+const itemImage = id => cache['item' + id] || (cache['item' + id] = makeSprite(ITEMS[id].art, ITEMS[id].pal));
+// The equipped item, swung while punching or mining
+function drawHeld(p) {
+  if (Game.mode !== 'world' || p.dash > 0 || p.dead > 0) return;
+  const mining = p.mine > 0 && p.digging && p.tools.pick;
+  const id = mining ? ['wpick', 'spick', 'ipick'][p.tools.pick - 1] : p.held;
+  if (!ITEMS[id]) return;
+  const t = p.mine > 0 ? 1 - p.mine / .25 : p.atk > 0 ? 1 - p.atk / .18 : -1;
+  const tool = pickLevel(id) || swordLevel({ held: id, tools: {} }) || axeLevel(id);
+  g.save();
+  g.translate(Math.round(p.x + p.w / 2 + p.dir * 5), Math.round(p.y + 11));
+  g.scale(p.dir, 1);
+  if (t >= 0) g.rotate(-.9 + t * 1.9);
+  if (tool) g.drawImage(itemImage(id), -2, -10);
+  else g.drawImage(itemImage(id), -1, -5, 8, 8);
+  g.restore();
+}
+
+const Light = {
+  canvas: document.createElement('canvas'),
+  glow: (() => {
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = c.height = 64;
+    const fade = x.createRadialGradient(32, 32, 6, 32, 32, 32);
+    fade.addColorStop(0, '#000f'); fade.addColorStop(.6, '#000c'); fade.addColorStop(1, '#0000');
+    x.fillStyle = fade; x.fillRect(0, 0, 64, 64);
+    return c;
+  })(),
+  torches() { return Game.blocks.filter(b => b.id === 'torch'); },
+  // monsters never appear near a torch
+  lit(x, y) { return this.torches().some(t => Math.hypot(t.x + 8 - x, t.y + 8 - y) < 96); },
+  draw(camY, time) {
+    const c = this.canvas, x = c.getContext('2d'), cam = Game.cam, night = Worlds.darkness(Game.clock);
+    if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+    x.globalCompositeOperation = 'source-over';
+    x.clearRect(0, 0, c.width, c.height);
+    if (night) { x.fillStyle = 'rgba(12,10,48,' + (night * .6).toFixed(2) + ')'; x.fillRect(0, 0, c.width, c.height); }
+    // underground is dark at any time of day
+    for (let col = colOf(cam); col <= colOf(cam + c.width); col++) {
+      const top = GY - (HEIGHTS[col] || 0) * TS;
+      [[32, .45], [48, .72], [64, .9]].forEach(([depth, a], i) => {
+        const sy = Math.round(top + depth + OY - camY), h = i === 2 ? c.height : 16;
+        if (sy >= c.height) return;
+        x.clearRect(col * TS - cam, sy, TS, h);
+        x.fillStyle = 'rgba(5,3,12,' + a + ')';
+        x.fillRect(col * TS - cam, sy, TS, h);
+      });
+    }
+    x.globalCompositeOperation = 'destination-out';
+    const shine = (wx, wy, r) => x.drawImage(this.glow, Math.round(wx - cam - r), Math.round(wy + OY - camY - r), r * 2, r * 2);
+    for (const p of Game.players) if (p.dead <= 0) shine(p.x + p.w / 2, p.y + 8, p.held === 'torch' ? 96 : 60);
+    for (const t of this.torches()) shine(t.x + 8, t.y + 5, 90 + Math.sin(time * 9 + t.x) * 3);
+    g.drawImage(c, 0, 0);
+  }
+};
+
+const Monsters = {
+  timer: 4,
+  // caves and tunnels spawn monsters wherever no torch reaches
+  caves(dt) {
+    if ((this.timer -= dt) > 0 || Game.enemies.length >= 7) return;
+    this.timer = 7;
+    const deep = Game.players.filter(p => p.y > surfaceY(p.x) + 40);
+    if (!deep.length) return;
+    const p = deep[Math.floor(Math.random() * deep.length)];
+    for (let tries = 0; tries < 40; tries++) {
+      const c = colOf(p.x) + (Math.random() < .5 ? -1 : 1) * (4 + Math.floor(Math.random() * 8));
+      const r = Math.floor((p.y - GY) / TS) + Math.floor(Math.random() * 7) - 3;
+      const x = c * TS + 2, y = GY + r * TS;
+      if (c < 0 || c >= COLS || y < surfaceY(x) + 32 || Terrain.solid(c, r) || !Terrain.solid(c, r + 1) || Light.lit(x + 6, y + 8)) continue;
+      const e = makeEnemy(this.pick(), x);
+      e.y = y + 16 - e.h;
+      if (!Terrain.hits(e)) return Game.enemies.push(e);
+    }
+  },
+  pick() { const n = Math.random(); return n < .6 ? 'zombie' : n < .8 ? 'shroom' : 'boar'; },
+  // every second night the Zombie King leads a raid
+  raid() {
+    const day = 1 + Math.floor(Game.clock / CYCLE);
+    if (day % 2 || Game.raidDay === day || !Worlds.isNight(Game.clock)) return;
+    const p = Game.players.find(o => o.y < surfaceY(o.x) + 32);
+    if (!p) return;
+    Game.raidDay = day;
+    const side = p.x > WORLD.len - 320 ? -1 : 1;
+    ['king', 'zombie', 'zombie', 'boar'].forEach((type, i) => {
+      const e = makeEnemy(type, Math.max(10, p.x + side * (150 + i * 30)));
+      e.y = surfaceY(e.x) - e.h - 16;
+      Game.enemies.push(e);
+    });
+  },
+  update(dt) {
+    if (Game.mode !== 'world') return;
+    this.raid();
+    this.caves(dt);
+    for (const e of Game.enemies) {
+      if (e.type !== 'shroom' || e.hp <= 0) continue;
+      const close = Game.players.some(p => p.dead <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 28);
+      e.fuse = close ? (e.fuse || 0) + dt : 0;
+      if (!close) continue;
+      e.vx = 0; e.hit = .05;
+      if (e.fuse < 1.1) continue;
+      Game.players.forEach(p => { if (Math.hypot(p.x - e.x, p.y - e.y) < 44) { Game.hurt(p, e.x); Game.hurt(p, e.x); } });
+      Game.burst(e.x + 6, e.y + 6, '#ffd23f', 30);
+      Game.shake = .3;
+      e.hp = 0; e.by = -1; e.boom = true;
+    }
+    Game.enemies = Game.enemies.filter(e => !e.boom);
+  },
+  // Treasure for whoever defeats the Zombie King
+  reward(e) {
+    const p = Game.players[e.by];
+    if (e.type !== 'king' || !p) return;
+    Game.give(p, 'iron', 6); Game.give(p, 'crystal', 2); Game.give(p, 'torch', 8);
+    Worlds.flag(p, 'raid');
+  },
+  seen: 0, until: 0,
+  banner() {
+    if (Game.raidDay !== this.seen) { this.seen = Game.raidDay; if (Game.raidDay) this.until = Date.now() + 4000; }
+    if (Date.now() < this.until) text('BOSS RAID! THE ZOMBIE KING IS HERE', VW / 2, 106, '#ff5a5a', 'center');
+  }
+};
 </script>
 </body>
 </html>
