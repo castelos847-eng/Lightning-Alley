@@ -178,6 +178,8 @@ body.cursor canvas#game{cursor:crosshair}
 #advlist div.got{border-color:#ffd23f;color:#fff}#advlist b{font-size:12px;color:#ffd23f}#advlist small{display:block;font-size:6px;color:#b9a8e8}
 #toast{position:fixed;left:50%;top:40px;transform:translateX(-50%);padding:8px 14px;border:3px solid #ffd23f;background:#2a1f45ee;font:9px/1.8 'Press Start 2P',monospace;color:#fff;text-align:center;white-space:nowrap;pointer-events:none;z-index:1}
 #toast small{display:block;font-size:7px;color:#9fff7a}
+#room{width:100%;max-height:30vh;object-fit:contain;image-rendering:pixelated;background:#140c1c;flex-shrink:0}
+#station #stlist{max-height:34vh}
 </style>
 </head>
 <body>
@@ -221,7 +223,7 @@ const CODES = {
 const Save = {
   key: 'lightning-alley-v1',
   data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true, stars: [], gender: 'boy', username: '', name: '',
-    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [], inv: [], blocks: [], hand: 0, dug: [], armor: {}, xp: 0, sharp: 0, plate: 0, cursor: false, worlds: [], current: '', clock: 0, seed: 0, adv: {} },
+    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [], inv: [], blocks: [], hand: 0, dug: [], armor: {}, xp: 0, sharp: 0, plate: 0, cursor: false, worlds: [], current: '', clock: 0, seed: 0, adv: {}, liquid: {}, opened: {}, fuel: 0 },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
   },
@@ -243,7 +245,7 @@ const Save = {
   },
   store() {
     const world = Array.isArray(this.data.worlds) && this.data.worlds.find(w => w && w.id === this.data.current);
-    if (world) for (const f of ['inv', 'armor', 'xp', 'hand', 'sharp', 'plate', 'blocks', 'dug', 'clock', 'seed', 'adv']) world[f] = this.data[f];
+    if (world) for (const f of ['inv', 'armor', 'xp', 'hand', 'sharp', 'plate', 'blocks', 'dug', 'clock', 'seed', 'adv', 'liquid', 'opened', 'fuel']) world[f] = this.data[f];
     try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {}
   }
 };
@@ -388,7 +390,7 @@ const Inv = {
   // The item the PLACE button uses
   hand() {
     const s = this.clean()[Save.data.hand];
-    return s && (ITEMS[s.id].block || ITEMS[s.id].food) ? s : null;
+    return s && (ITEMS[s.id].block || ITEMS[s.id].food || ITEMS[s.id].use) ? s : null;
   }
 };
 </script>
@@ -581,7 +583,7 @@ const THEMES = {
 };
 // Open World: places you can teleport to, and the monsters that live there
 const WORLD = {
-  theme: 'forest', len: 3400, pits: [],
+  theme: 'forest', len: 5100, pits: [],
   plats: [[2250, 135, 50], [2350, 135, 50], [2850, 120, 90]],
   places: [['Town', 40], ['Farm', 660], ['Forest', 1360], ['Lake', 2160], ['Cave', 2680]],
   trees: [450, 530, 600, 1270, 1330, 1440, 1520, 1610, 1690, 1760, 1860, 1940, 2030, 2100, 2560, 2620],
@@ -668,6 +670,7 @@ Game.loadArea = function () {
   this.blockVer = 0;
   this.area = -1;
   this.dug = new Set();
+  this.edits = {};
   this.dugVer = 0;
   this.cracks = {};
   this.camY = 0;
@@ -678,9 +681,10 @@ Game.loadArea = function () {
     this.spawn = 20;
     this.trees = WORLD.trees.map(x => ({ x, hp: 4, t: 0, hit: 0 }));
     if (Net.role !== 'client') { this.seed = Save.data.seed; this.clock = Save.data.clock; }
+    if (Net.role !== 'client') this.edits = Object.assign({}, Save.data.liquid);
     if (Net.role !== 'client') this.dug = new Set((Save.data.dug || []).filter(k => typeof k === 'string'));
     // your own world keeps the blocks you placed
-    if (Net.role !== 'client') this.blocks = (Save.data.blocks || []).filter(b => b && ITEMS[b.id] && isFinite(b.x) && isFinite(b.y)).slice(0, 120).map(b => ({ x: b.x, y: b.y, id: b.id, hp: 3 }));
+    if (Net.role !== 'client') this.blocks = (Save.data.blocks || []).filter(b => b && ITEMS[b.id] && isFinite(b.x) && isFinite(b.y)).slice(0, 120).map(b => ({ x: b.x, y: b.y, id: b.id, hp: isSoft(b.id) ? 1 : 3, t: b.t }));
   } else if (this.mode === 'stage') {
     const s = STAGES[this.index];
     this.level = s;
@@ -713,12 +717,16 @@ Game.loadArea = function () {
 
 // Placed blocks can be stood on
 Game.rebuild = function () {
-  this.solids = this.base.concat(this.blocks.filter(b => b.id !== 'torch').map(b => ({ x: b.x, y: b.y, w: 16 })));
+  this.solids = this.base.concat(this.blocks.filter(b => !isSoft(b.id)).map(b => ({ x: b.x, y: b.y, w: 16 })));
 };
 Game.blocksChanged = function () {
   this.blockVer++;
   this.rebuild();
-  if (Net.role !== 'client') { Save.data.blocks = this.blocks.map(({ x, y, id }) => ({ x, y, id })); Save.store(); }
+  if (Net.role !== 'client') { Save.data.blocks = this.blocks.map(({ x, y, id, t }) => ({ x, y, id, t })); Save.store(); }
+};
+Game.tilesChanged = function () {
+  this.dugVer++;
+  if (Net.role !== 'client') { Save.data.dug = [...this.dug].slice(-6000); Save.data.liquid = Object.assign({}, this.edits); Save.store(); }
 };
 Game.place = function (p, id, at) {
   if (this.mode !== 'world' || p.dead > 0 || !ITEMS[id] || !ITEMS[id].block || this.blocks.length >= 300) return false;
@@ -763,8 +771,8 @@ Game.chop = function (p, box, blocksOnly) {
   }
   // torches are only hit when nothing else is in the way
   const hit = b => overlap(box, { x: b.x, y: b.y, w: 16, h: 16 });
-  const ahead = [1, 7, 11].some(n => [p.y + 12, p.y + 3].some(y => Terrain.at(colOf((p.dir > 0 ? p.x + p.w : p.x) + p.dir * n), Math.floor((y - GY) / TS))));
-  const block = this.blocks.find(b => b.id !== 'torch' && hit(b)) || (ahead && !blocksOnly ? null : this.blocks.find(hit));
+  const ahead = [1, 7, 11].some(n => [p.y + 12, p.y + 3].some(y => Terrain.ground(colOf((p.dir > 0 ? p.x + p.w : p.x) + p.dir * n), Math.floor((y - GY) / TS))));
+  const block = this.blocks.find(b => !isSoft(b.id) && hit(b)) || (ahead && !blocksOnly ? null : this.blocks.find(hit));
   if (!block) {
     // nothing else in reach: dig the ground in front, at head or foot level
     // look a little further each step, so the wall beside you is always found
@@ -773,17 +781,18 @@ Game.chop = function (p, box, blocksOnly) {
       const c = colOf(edge + p.dir * reach);
       for (const y of [p.y + 12, p.y + 3]) {
         const r = Math.floor((y - GY) / TS);
-        if (Terrain.at(c, r)) return Terrain.dig(p, c, r);
+        if (Terrain.ground(c, r)) return Terrain.dig(p, c, r);
       }
     }
     return;
   }
-  block.hp -= block.id === 'torch' ? 3 : 1;
+  block.hp -= isSoft(block.id) ? 3 : 1;
   this.burst(block.x + 8, block.y + 8, '#d9a066', 5);
   if (block.hp > 0) return;
   this.blocks.splice(this.blocks.indexOf(block), 1);
   this.blocksChanged();
-  this.give(p, block.id, 1);
+  if (/crop$/.test(block.id)) Island.harvest(p, block);
+  else this.give(p, block.id, 1);
 };
 
 Game.body = function (o, dt) {
@@ -887,7 +896,8 @@ Game.movePlayer = function (p, dt) {
       const box = { x: p.dir > 0 ? p.x + p.w - 2 : p.x - 16, y: p.y, w: 18, h: p.h };
       if (this.mode === 'world') this.chop(p, box);
       for (const c of this.crops) if (c.t >= 20 && overlap(box, { x: c.x, y: GY - 14, w: 10, h: 14 })) {
-        c.t = 0; this.earned += 3; this.burst(c.x + 5, GY - 10, '#ffd23f', 6); Sfx.play('coin');
+        c.t = 0; this.earned += 3;
+        if (this.mode === 'world') { this.give(p, 'wheat', 1); this.give(p, 'seeds', 1); } this.burst(c.x + 5, GY - 10, '#ffd23f', 6); Sfx.play('coin');
       }
       if (this.mode === 'world') Life.punch(p, box);
       for (const e of this.enemies) if (overlap(box, e)) {
@@ -918,11 +928,15 @@ Game.movePlayer = function (p, dt) {
       const r = Math.floor((p.y + p.h + 1 - GY) / TS), mid = colOf(p.x + p.w / 2);
       const under = { x: p.x, y: p.y + p.h, w: p.w, h: 2 };
       if (this.blocks.some(b => overlap(under, { x: b.x, y: b.y, w: 16, h: 16 }))) { if (p === this.p) Sfx.play('punch'); this.chop(p, under, true); }
-      const c = [mid, colOf(p.x), colOf(p.x + p.w - 1)].find(n => Terrain.at(n, r));
+      const c = [mid, colOf(p.x), colOf(p.x + p.w - 1)].find(n => Terrain.ground(n, r));
       if (c !== undefined) { if (p === this.p) Sfx.play('punch'); Terrain.dig(p, c, r); }
     }
   }
   this.body(p, dt);
+  if (this.mode === 'world' && p.swim) {
+    p.jumps = 0;
+    if (p.swim === 7) this.hurt(p, p.x);
+  }
   if (p.ground) p.jumps = 0;
   p.atk -= dt; p.cool -= dt; p.inv -= dt;
   if (this.mode !== 'world' && p.y > VH + 30) { p.x = p.safe; p.y = 40; p.vy = 0; p.inv = 0; this.hurt(p, p.x); }
@@ -1108,11 +1122,6 @@ function worldScenery(cam, time, crops) {
     rect(c.x + 4, GY - tall, 2, tall, '#2f7d46'); rect(c.x + 1, GY - tall + 2, 8, 2, '#63c74d');
     if (c.t >= 20) { rect(c.x + 2, GY - tall - 4, 6, 5, '#ffd23f'); rect(c.x + 3, GY - tall - 3, 2, 2, '#fff'); }
   }
-  // lake
-  if (seen(2200, 300)) {
-    rect(2200, GY, 300, 8, '#3d8bfd');
-    for (let x = 2205; x < 2495; x += 22) rect(x + Math.sin(time * 2 + x) * 4, GY + 2, 9, 1, '#d7f3ff');
-  }
   // cave rocks
   if (seen(2640, 760)) {
     rect(2660, 40, 740, 14, '#4a3b52');
@@ -1171,6 +1180,7 @@ Game.draw = function (time) {
   if (this.mode === 'world') {
     for (const [x, y, w] of L.plats) { rect(x, y, w, 8, THEMES.forest.ground); rect(x, y, w, 4, THEMES.forest.top); }
     worldScenery(cam, time, this.crops);
+    Island.scenery(cam, time);
     // round-leaf trees can be chopped
     for (const t of this.trees) {
       if (t.x < cam - 30 || t.x > cam + VW + 30) continue;
@@ -1185,6 +1195,7 @@ Game.draw = function (time) {
     }
     for (const b of this.blocks) {
       if (b.x < cam - 16 || b.x > cam + VW) continue;
+      if (/crop$/.test(b.id)) { Island.crop(b); continue; }
       if (b.id === 'torch') rect(b.x + 7 + Math.round(Math.sin(time * 14 + b.x)), b.y + 1, 2, 2, '#ffd23f');
       if (!cache['item' + b.id]) cache['item' + b.id] = makeSprite(ITEMS[b.id].art, ITEMS[b.id].pal);
       g.drawImage(cache['item' + b.id], b.x, b.y, 16, 16);
@@ -1243,7 +1254,8 @@ Game.draw = function (time) {
       g.drawImage(img, -8, -9);
       g.restore();
     } else sprite(img, p.x - 3, p.y + p.h - 17, p.dir < 0);
-    drawHeld(p);
+    if (world && Island.floating(p)) Island.boat(p);
+    else drawHeld(p);
     if (this.online) text(p.info.name, p.x + 5, p.y - 5, p === this.p ? '#ffd23f' : '#fff', 'center');
   }
   const p = this.p;
@@ -1268,15 +1280,13 @@ Game.draw = function (time) {
   }
   if (this.mode === 'world') {
     // announce each new area for three seconds
-    let area = 0;
-    WORLD.places.forEach(([, x], i) => { if (p.x >= x - 30) area = i; });
-    if (p.y > GY + 40) area = 5;
+    const area = Island.areaName(p);
     if (area !== this.area) { this.area = area; this.areaAt = time; }
     const age = time - this.areaAt;
     if (age < 3) {
       g.globalAlpha = Math.max(0, Math.min(1, age / .6, (3 - age) / .6));
       text('YOU ARE NOW ENTERING', VW / 2, 56, '#ffffff', 'center');
-      const img = textImage('THE ' + (area === 5 ? 'MINES' : WORLD.places[area][0]), '#ffd23f');
+      const img = textImage((area === 'TREASURE ISLE' ? '' : 'THE ') + area, '#ffd23f');
       g.drawImage(img, Math.round(VW / 2 - img.width), 60, img.width * 2, img.height * 2);
       g.globalAlpha = 1;
     }
@@ -1323,13 +1333,21 @@ const Terrain = {
   // The same world is generated on every phone; only dug tiles are saved and shared
   made(c, r) {
     if (c < 0 || c >= COLS) return 9;
+    if (c >= SEA || (c >= LAKE[0] && c <= LAKE[1] && r < 4)) {
+      const isle = ISLES.some(([a, b]) => c >= a && c <= b);
+      if (r < 0) return 0;
+      if (r >= BOTTOM) return 9;
+      if (!isle && r < (c >= SEA ? 4 : 3)) return 8;
+      if (r < 5) return 10;
+      return rnd(c, r) < .1 ? (r > 12 ? 5 : 4) : 3;
+    }
     const top = -HEIGHTS[c];
     if (r < top) return 0;
     if (r >= BOTTOM) return 9;
     if (r === top) return top < -4 ? 3 : 1;
     // caves under the Cave area and deep tunnels
-    if (c > 168 && c < 208 && r >= 4 && r <= 9 && Math.sin(c / 4) * 2 + 6.5 > r - 1 && Math.sin(c / 3) * 2 + 4 < r + 1) return 0;
-    if (r > 14 && Math.sin(c / 6 + r / 2) + Math.sin(c / 11 - r / 3) > 1.55) return 0;
+    if (c > 168 && c < 208 && r >= 4 && r <= 9 && Math.sin(c / 4) * 2 + 6.5 > r - 1 && Math.sin(c / 3) * 2 + 4 < r + 1) return r === 8 && Math.sin(c / 2.3) > .2 ? 7 : 0;
+    if (r > 14 && Math.sin(c / 6 + r / 2) + Math.sin(c / 11 - r / 3) > 1.55) return r >= 22 ? 7 : 0;
     if (r < top + 4) return 2;
     const n = rnd(c, r);
     if (r >= 26 && n < .05) return 6;
@@ -1337,10 +1355,15 @@ const Terrain = {
     if (n < .22) return 4;
     return 3;
   },
-  at(c, r) { return Game.dug.has(c + ',' + r) ? 0 : this.made(c, r); },
+  at(c, r) {
+    const key = c + ',' + r;
+    return Game.edits[key] !== undefined ? Game.edits[key] : Game.dug.has(key) ? 0 : this.made(c, r);
+  },
+  // solid ground only: water and lava can be swum through
+  ground(c, r) { const t = this.at(c, r); return t && !LIQUID(t) ? t : 0; },
   solid(c, r) {
-    if (this.at(c, r)) return true;
-    return Game.blocks.some(b => b.id !== 'torch' && b.x === c * TS && b.y === GY + r * TS);
+    if (this.ground(c, r)) return true;
+    return Game.blocks.some(b => !isSoft(b.id) && b.x === c * TS && b.y === GY + r * TS);
   },
   hits(o) {
     for (let c = colOf(o.x); c <= colOf(o.x + o.w - .01); c++) {
@@ -1350,16 +1373,27 @@ const Terrain = {
   },
   // Walls, floors and ceilings for anything that moves in the Open World
   move(o, dt) {
-    o.vy = Math.min(420, o.vy + 700 * dt);
+    const mid = colOf(o.x + o.w / 2);
+    let row = Math.floor((o.y + o.h - 3 - GY) / TS);
+    const liquid = LIQUID(this.at(mid, row)) ? this.at(mid, row) : 0;
+    o.swim = liquid;
+    const sail = liquid === 8 && o.held === 'boat' && o.vy >= 0;
+    o.vy = Math.min(liquid ? 55 : 420, o.vy + (liquid ? 320 : 700) * dt);
     const oldX = o.x;
-    o.x = Math.max(0, Math.min(o.x + o.vx * dt, WORLD.len - o.w));
+    o.x = Math.max(0, Math.min(o.x + o.vx * dt * (sail ? 1.6 : liquid ? .6 : 1), WORLD.len - o.w));
+    if (sail) {
+      while (this.at(mid, row - 1) === 8) row--;
+      o.vy = 0;
+      o.ground = true;
+    }
     const wall = this.hits(o);
     if (wall) {
       // walk up single steps without jumping
       const up = { x: o.x, y: GY + wall.r * TS - o.h, w: o.w, h: o.h };
-      if (o.ground && this.at(wall.c, wall.r) && o.y + o.h - (GY + wall.r * TS) <= TS + .1 && !this.hits(up)) o.y = up.y;
+      if ((o.ground || o.swim) && this.ground(wall.c, wall.r) && o.y + o.h - (GY + wall.r * TS) <= TS + .1 && !this.hits(up)) o.y = up.y;
       else o.x = oldX;
     }
+    if (sail) { o.y = GY + row * TS - o.h + 6; return; }
     o.y += o.vy * dt;
     o.ground = false;
     const hit = this.hits(o);
@@ -1373,7 +1407,7 @@ const Terrain = {
   // The best pickaxe, sword or axe in a player's bag is used automatically
   dig(p, c, r) {
     const type = this.at(c, r), t = TILES[type];
-    if (!t || type === 9) return;
+    if (!t || type === 9 || LIQUID(type)) return;
     const pick = p.digging ? p.tools.pick : pickLevel(p.held);
     if (pick < t.tier) {
       if (p === Game.p) Game.note = { text: t.tier === 2 ? 'NEED STONE PICKAXE' : 'NEED IRON PICKAXE', t: 1.2 };
@@ -1384,9 +1418,10 @@ const Terrain = {
     Game.burst(x, y, t.dot, 4);
     if (Game.cracks[key] < t.hp) return;
     delete Game.cracks[key];
+    delete Game.edits[key];
     Game.dug.add(key);
-    Game.dugVer++;
-    if (Net.role !== 'client') { Save.data.dug = [...Game.dug].slice(-6000); Save.store(); }
+    Game.tilesChanged();
+    if (type === 1 && Math.random() < .35) Game.give(p, 'seeds', 1);
     Game.burst(x, y, t.color, 10);
     Game.give(p, t.drop, 1);
   },
@@ -1398,6 +1433,13 @@ const Terrain = {
         if (r >= -HEIGHTS[c]) rect(x, y, TS, TS, '#251a2b');
         const type = this.at(c, r);
         if (!type) continue;
+        if (LIQUID(type)) {
+          const now = performance.now() / 400, surface = this.at(c, r - 1) !== type;
+          rect(x, y + (surface ? 2 : 0), TS, TS - (surface ? 2 : 0), type === 7 ? '#e4561b' : '#2f74d0');
+          if (surface) rect(x, y + 2, TS, 2, type === 7 ? '#ffd23f' : '#8fd0ff');
+          rect(x + 3 + Math.round(Math.sin(now + c) * 3), y + 8 + (c % 3), 5, 1, type === 7 ? '#ffb02e' : '#5fa4f0');
+          continue;
+        }
         if (!cache['tile' + type]) {
           const img = document.createElement('canvas'), q = img.getContext('2d'), t = TILES[type];
           img.width = img.height = TS;
@@ -1504,6 +1546,14 @@ const Net = {
         if (i >= 0 && now - (c.lastChat || 0) > 500) { c.lastChat = now; this.shout(this.members[i + 1].name, String(d.text || '').slice(0, 60)); }
         return;
       }
+      if (d.t === 'act' && Game.online) {
+        const p = Game.players[this.conns.indexOf(c) + 1];
+        if (!p || !ITEMS.hasOwnProperty(d.id)) return;
+        const result = Island.act(p, d.id, d.at);
+        const back = result === null ? d.id : result;
+        if (back) c.send({ t: 'loot', id: back, n: 1 });
+        return;
+      }
       if (d.t === 'eat' && Game.online) {
         const p = Game.players[this.conns.indexOf(c) + 1];
         if (p && ITEMS.hasOwnProperty(d.id) && ITEMS[d.id].food) Life.eat(p, d.id);
@@ -1591,6 +1641,7 @@ const Net = {
       if (d.coins) Game.coins = d.coins;
       if (d.blocks) Game.blocks = d.blocks;
       if (d.dug) Game.dug = new Set(d.dug);
+      if (d.edits) Game.edits = d.edits;
       Game.trees = d.trees || [];
       Game.animals = d.animals || [];
       Game.clock = +d.clock || 0;
@@ -1628,7 +1679,7 @@ const Net = {
     const coinKey = Game.room + ':' + Game.coins.length + ':' + this.conns.length;
     if (coinKey !== this.coinKey) { this.coinKey = coinKey; msg.coins = Game.coins; }
     const dugKey = Game.dugVer + ':' + this.conns.length;
-    if (dugKey !== this.dugKey) { this.dugKey = dugKey; msg.dug = [...Game.dug]; }
+    if (dugKey !== this.dugKey) { this.dugKey = dugKey; msg.dug = [...Game.dug]; msg.edits = Game.edits; }
     for (const c of this.conns) c.send(msg);
   },
 
@@ -1802,6 +1853,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['2.6 - Islands update', ['Furnace, lava and buckets', 'Planting wheat and carrots', 'Village houses with traders', 'Boat, ocean, islands and treasure']],
       ['2.5 - Darkness update', ['Torches and dark caves', 'Boom Shrooms, Wild Boars and the Zombie King', 'Held items show in your hand', 'Armor fits every outfit']],
       ['2.4 - Worlds update', ['Create and name your own worlds', 'Day and night with zombies', 'Advancements', 'Settings inside the pause menu']],
       ['2.3 - Farm and forge update', ['Animals, food and XP levels', 'Leather and iron armor', 'Crafting Table and Anvil menus', 'Hotbar and cursor mode']],
@@ -2093,7 +2145,7 @@ const UI = {
     requestAnimationFrame(draw);
   },
   help() {
-    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Open World: punch round trees to get logs.<br>Open the bag to craft. Tap the item button to place, punch a block to break it.<br>Punch the ground to dig. ▼ digs under you.<br>Hold the pickaxe button to mine the side you face.<br>Tap a placed Crafting Table or Anvil to use it.<br>Hunt animals for food and leather.<br>Pick an item in the hotbar to hold it. Torches keep monsters away.<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
+    UI.show('<h2>HOW TO PLAY</h2><p>◀ ▶ Move<br>▲ Jump (press twice to double jump)<br>👊 Punch<br>» Dash roll: dodge attacks<br><br>Open World: punch round trees to get logs.<br>Open the bag to craft. Tap the item button to place, punch a block to break it.<br>Punch the ground to dig. ▼ digs under you.<br>Hold the pickaxe button to mine the side you face.<br>Tap a placed Crafting Table or Anvil to use it.<br>Hunt animals for food and leather.<br>Pick an item in the hotbar to hold it. Torches keep monsters away.<br>Plant seeds on dirt. Hold a boat to sail east.<br>Stand at a house door and tap OPEN.<br><br>Keyboard: Arrows, Space, X, C<br><br>Stages: reach the flag.<br>Dungeons: clear each room.</p>', [['BACK', UI.menu]]);
   },
   pause() {
     if (Game.online) {
@@ -2435,14 +2487,25 @@ const Life = {
     const item = Inv.hand(), p = Game.p;
     if (!item || !Game.running) return;
     const def = ITEMS[item.id], remote = Net.role === 'client' && Game.online;
-    if (def.food) {
+    if (def.plant && def.food && Island.soil(p, at)) this.useItem(item.id, def, at, remote);
+    else if (def.food) {
       if (p.hp >= p.maxHp) { Game.note = { text: 'HEALTH IS FULL', t: 1 }; return; }
       Inv.remove(item.id, 1);
       if (remote) { Net.host.send({ t: 'eat', id: item.id }); Save.data.adv.f_food = 1; } else this.eat(p, item.id);
+    } else if (def.use) {
+      this.useItem(item.id, def, at, remote);
     } else if (def.block) {
       if (remote) { Inv.remove(item.id, 1); Net.host.send({ t: 'place', id: item.id, at }); }
       else if (Game.place(p, item.id, at)) Inv.remove(item.id, 1);
     }
+  },
+  useItem(id, def, at, remote) {
+    if (remote) { Inv.remove(id, 1); Net.host.send({ t: 'act', id, at }); return; }
+    const result = Island.act(Game.p, id, at);
+    if (result === null) return;
+    Inv.remove(id, 1);
+    if (result) Inv.add(result, 1);
+    Sfx.play('coin');
   },
   // Hero picture wearing armor
   dressed(key, gear) {
@@ -2518,7 +2581,7 @@ const Life = {
     const c = colOf(wx), r = Math.floor((wy - GY) / TS), dist = Math.hypot(wx - p.x - p.w / 2, wy - p.y - p.h / 2);
     const block = Game.blocks.find(b => b.x === c * TS && b.y === GY + r * TS);
     // tapping a station opens it, with or without the cursor
-    if (block && (block.id === 'table' || block.id === 'anvil') && dist < 64 && (!Save.data.cursor || e.button !== 0 || e.pointerType !== 'mouse')) return this.station(block);
+    if (block && ['table', 'anvil', 'furnace'].includes(block.id) && dist < 64 && (!Save.data.cursor || e.button !== 0 || e.pointerType !== 'mouse')) return this.station(block);
     if (!Save.data.cursor) return;
     this.aim = { c, r };
     if (dist > 56) return;
@@ -2528,7 +2591,7 @@ const Life = {
       this.hold(e, 'P');
     } else {
       const tree = Game.trees.some(t => t.hp > 0 && overlap(touch, { x: t.x - 14, y: surfaceY(t.x) - 52, w: 28, h: 52 }));
-      if (e.button === 2 || (!tree && !block && !Terrain.at(c, r))) this.use({ c, r });
+      if (e.button === 2 || (!tree && !block && !Terrain.ground(c, r))) this.use({ c, r });
       else this.hold(e, 'M');
     }
   },
@@ -2553,7 +2616,7 @@ const Life = {
       const t = Game.trees.find(t => t.hp > 0 && Math.abs(t.x - x - 8) < 22);
       if (t) return Game.chop(p, { x: t.x - 2, y: surfaceY(t.x) - 12, w: 4, h: 4 });
     }
-    if (Terrain.at(aim.c, aim.r)) Terrain.dig(p, aim.c, aim.r);
+    if (Terrain.ground(aim.c, aim.r)) Terrain.dig(p, aim.c, aim.r);
   },
 
   // ---- hotbar and XP bar ----
@@ -2594,7 +2657,7 @@ $('openbtn').onclick = () => { const b = Life.nearStation(); if (b) { Sfx.unlock
 </script>
 <script>
 // Saved worlds, day and night, advancements and the pause menu
-const FIELDS = { inv: [], armor: {}, xp: 0, hand: 0, sharp: 0, plate: 0, blocks: [], dug: [], clock: 0, seed: 0, adv: {} };
+const FIELDS = { inv: [], armor: {}, xp: 0, hand: 0, sharp: 0, plate: 0, blocks: [], dug: [], clock: 0, seed: 0, adv: {}, liquid: {}, opened: {}, fuel: 0 };
 const DAY = 240, NIGHT_END = 390, CYCLE = 420; // seconds: 4 minute day, 3 minute night
 
 const ADVANCEMENTS = [
@@ -2692,7 +2755,7 @@ const Worlds = {
     if (x < 10 || x > WORLD.len - 30 || Game.players.some(p => Math.abs(p.x - x) < 140)) return;
     const z = makeEnemy(Monsters.pick(), x);
     z.y = surfaceY(x) - z.h - 16;
-    if (!Terrain.hits(z) && !Light.lit(x, surfaceY(x) - 8)) Game.enemies.push(z);
+    if (Terrain.at(colOf(x), 0) !== 8 && !Terrain.hits(z) && !Light.lit(x, surfaceY(x) - 8)) Game.enemies.push(z);
   },
   sky(time, camY) {
     const dark = this.darkness(Game.clock);
@@ -2860,6 +2923,10 @@ const Light = {
     x.globalCompositeOperation = 'destination-out';
     const shine = (wx, wy, r) => x.drawImage(this.glow, Math.round(wx - cam - r), Math.round(wy + OY - camY - r), r * 2, r * 2);
     for (const p of Game.players) if (p.dead <= 0) shine(p.x + p.w / 2, p.y + 8, p.held === 'torch' ? 96 : 60);
+    // lava glows on its own
+    for (let col = colOf(cam); col <= colOf(cam + c.width); col++) {
+      for (let r = Math.floor((camY - OY) / TS) - 1; r <= Math.floor((camY - OY + c.height) / TS); r++) if (Terrain.at(col, r) === 7) shine(col * TS + 8, GY + r * TS + 8, 30);
+    }
     for (const t of this.torches()) shine(t.x + 8, t.y + 5, 90 + Math.sin(time * 9 + t.x) * 3);
     g.drawImage(c, 0, 0);
   }
@@ -2878,7 +2945,7 @@ const Monsters = {
       const c = colOf(p.x) + (Math.random() < .5 ? -1 : 1) * (4 + Math.floor(Math.random() * 8));
       const r = Math.floor((p.y - GY) / TS) + Math.floor(Math.random() * 7) - 3;
       const x = c * TS + 2, y = GY + r * TS;
-      if (c < 0 || c >= COLS || y < surfaceY(x) + 32 || Terrain.solid(c, r) || !Terrain.solid(c, r + 1) || Light.lit(x + 6, y + 8)) continue;
+      if (c < 0 || c >= COLS || y < surfaceY(x) + 32 || Terrain.at(c, r) || !Terrain.solid(c, r + 1) || Light.lit(x + 6, y + 8)) continue;
       const e = makeEnemy(this.pick(), x);
       e.y = y + 16 - e.h;
       if (!Terrain.hits(e)) return Game.enemies.push(e);
@@ -2903,6 +2970,7 @@ const Monsters = {
     if (Game.mode !== 'world') return;
     this.raid();
     this.caves(dt);
+    for (const e of Game.enemies) if (e.swim === 7) e.hp = 0;
     for (const e of Game.enemies) {
       if (e.type !== 'shroom' || e.hp <= 0) continue;
       const close = Game.players.some(p => p.dead <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 28);
@@ -2930,6 +2998,291 @@ const Monsters = {
     if (Date.now() < this.until) text('BOSS RAID! THE ZOMBIE KING IS HERE', VW / 2, 106, '#ff5a5a', 'center');
   }
 };
+</script>
+<script>
+// Furnace, lava and water, farming, village houses, boat, islands and treasure
+const SEA = 216;                                   // first ocean column
+const ISLES = [[232, 250], [266, 282], [298, 314]];
+const LAKE = [138, 155];
+const LIQUID = t => t === 7 || t === 8;            // 7 lava, 8 water
+const isSoft = id => id === 'torch' || /crop$/.test(id);
+Object.assign(TILES, {
+  10: { drop: 'sand', color: '#e8d08a', dot: '#c9a75a', hp: 2, tier: 0 },
+  11: { drop: 'obsidian', color: '#2a1f45', dot: '#6b2fa0', hp: 12, tier: 3 }
+});
+TILES[5].drop = 'rawiron';
+
+const BUCKET = ['............', '...kkkkkk...', '..k......k..', '.k........k.', '.kkkkkkkkkk.', '.kaaaaaaaak.', '.kmmmmmmmmk.', '..kmmmmmmk..', '..kmmmmmmk..', '..kMMMMMMk..', '...kkkkkk...', '............'];
+const SEEDS = ['............', '............', '....a.......', '...kak..a...', '....k..kak..', '.......ak...', '..a..a......', '.kak.kak....', '..k...k..a..', '........kak.', '.........k..', '............'];
+const PLANT = ['............', '......a.....', '..a..aka....', '.aka..a.a...', '..a..ga.ka..', '...g.g..g...', '....gg.g....', '.....gg.....', '.....gg.....', '.....gg.....', '.....gg.....', '............'];
+Object.assign(ITEMS, {
+  rawiron: { block: true, name: 'RAW IRON', ...ITEMS.iron }, sand: { block: true, name: 'SAND', ...lump('#e8d08a', '#c9a75a') },
+  obsidian: { block: true, name: 'OBSIDIAN', ...lump('#2a1f45', '#6b2fa0') },
+  furnace: { block: true, name: 'FURNACE', art: ['kkkkkkkkkkkk', 'kmmmmmmmmmmk', 'kmMMMMMMMMmk', 'kmmmmmmmmmmk', 'kmkkkkkkkkmk', 'kmkrrrrrrkmk', 'kmkryyyyrkmk', 'kmkyywwyykmk', 'kmkkkkkkkkmk', 'kmmmmmmmmmmk', 'kMMMMMMMMMMk', 'kkkkkkkkkkkk'] },
+  bucket: { use: true, name: 'BUCKET', art: BUCKET, pal: { a: '#140c1c' } },
+  wbucket: { use: true, name: 'WATER BUCKET', art: BUCKET, pal: { a: '#3d8bfd' } },
+  lbucket: { use: true, name: 'LAVA BUCKET', art: BUCKET, pal: { a: '#f2761e' } },
+  seeds: { use: true, plant: 'wheatcrop', name: 'SEEDS', art: SEEDS, pal: { a: '#c9e265' } },
+  carrot: { food: 1, plant: 'carrotcrop', name: 'CARROT', art: PLANT, pal: { a: '#f2761e' } },
+  wheat: { name: 'WHEAT', art: PLANT, pal: { a: '#ffd23f', g: '#c9a75a' } },
+  bread: { food: 3, name: 'BREAD', ...lump('#d99a4e', '#a9672c') },
+  boat: { name: 'BOAT', art: ['............', '............', '............', '............', '............', 'kkkkkkkkkkkk', 'kddddddddddk', '.khhhhhhhhk.', '..khhhhhhk..', '...kkkkkk...', '............', '............'] },
+  wheatcrop: { hidden: true, name: 'WHEAT CROP', art: PLANT, pal: { a: '#ffd23f' } },
+  carrotcrop: { hidden: true, name: 'CARROT CROP', art: PLANT, pal: { a: '#f2761e' } }
+});
+ITEMS.iron.name = 'IRON INGOT';
+for (const [id, name, food] of [['pork', 'PORK', 4], ['beef', 'BEEF', 5], ['chicken', 'CHICKEN', 4], ['mutton', 'MUTTON', 4]]) ITEMS['c' + id] = { name: 'COOKED ' + name, food, art: ITEMS[id].art, pal: { a: '#8a4b23', b: '#d9a066' } };
+RECIPES.push({ need: { stone: 8 }, out: 'furnace', n: 1, bench: true }, { need: { iron: 3 }, out: 'bucket', n: 1, bench: true },
+  { need: { planks: 5 }, out: 'boat', n: 1, bench: true }, { need: { wheat: 3 }, out: 'bread', n: 1, bench: true });
+ADVANCEMENTS.push(['cook', 'HOT STUFF', 'Place a furnace', () => Game.blocks.some(b => b.id === 'furnace')],
+  ['farm', 'GREEN THUMB', 'Plant a crop', () => Game.blocks.some(b => /crop$/.test(b.id))],
+  ['sail', 'SAILOR', 'Ride a boat', () => Island.floating(Game.p)],
+  ['treasure', 'TREASURE HUNTER', 'Open an island chest', () => Object.keys(Save.data.opened).some(k => k.startsWith('isle'))]);
+ADVANCEMENTS.find(a => a[0] === 'iron')[3] = () => Inv.count('iron') + Inv.count('rawiron') > 0;
+HERDS.push(['chicken', 240 * 16], ['pig', 274 * 16]);
+WORLD.places.push(['Ocean', 3400]);
+
+const HOUSES = [
+  { x: 90, who: 'FARMER', shirt: '#63c74d', trades: [['wheat', 3, 'coins', 8], ['carrot', 3, 'coins', 8], ['coins', 5, 'seeds', 4], ['coins', 8, 'carrot', 2]] },
+  { x: 200, who: 'BLACKSMITH', shirt: '#5a6478', trades: [['iron', 1, 'coins', 10], ['coal', 5, 'coins', 6], ['coins', 30, 'iron', 1], ['coins', 40, 'bucket', 1]] },
+  { x: 330, who: 'ELDER', shirt: '#6b2fa0', trades: [['log', 10, 'coins', 20], ['feather', 4, 'coins', 10], ['coins', 15, 'torch', 8], ['coins', 60, 'boat', 1]] }
+];
+const CHESTS = [
+  { key: 'isle1', c: 242, loot: [['iron', 5], ['bread', 4], ['torch', 16]], coins: 60 },
+  { key: 'isle2', c: 275, loot: [['crystal', 4], ['iron', 8], ['cbeef', 5]], coins: 120 },
+  { key: 'isle3', c: 307, loot: [['crystal', 10], ['ichest', 1], ['ipick', 1]], coins: 250 }
+];
+
+const Island = {
+  floating(p) { return p.held === 'boat' && Terrain.at(colOf(p.x + p.w / 2), Math.floor((p.y + p.h - 2 - GY) / TS)) === 8; },
+  areaName(p) {
+    if (p.y > GY + 70 && p.x < SEA * TS) return 'MINES';
+    const c = colOf(p.x);
+    if (ISLES.some(([a, b]) => c >= a && c <= b)) return 'TREASURE ISLE';
+    let name = 'TOWN';
+    for (const [n, x] of WORLD.places) if (p.x >= x - 30) name = n.toUpperCase();
+    return name;
+  },
+
+  // ---- buckets and planting ----
+  soil(p, at) {
+    let c = colOf(p.x + p.w / 2) + p.dir, r = Math.floor((p.y + p.h - 1 - GY) / TS);
+    if (at) { c = at.c | 0; r = at.r | 0; if (Terrain.solid(c, r)) r--; if (Math.hypot(c * TS + 8 - p.x, GY + r * TS + 8 - p.y) > 72) return null; }
+    const under = Terrain.at(c, r + 1);
+    const free = !Terrain.at(c, r) && !Game.blocks.some(b => b.x === c * TS && b.y === GY + r * TS);
+    return free && (under === 1 || under === 2) ? { c, r } : null;
+  },
+  set(c, r, type) { Game.edits[c + ',' + r] = type; Game.tilesChanged(); },
+  // Returns what the used item turns into: '' when used up, null when nothing happened
+  act(p, id, at) {
+    const def = ITEMS[id];
+    if (p.dead > 0 || !def) return null;
+    if (def.plant) {
+      const cell = this.soil(p, at);
+      if (!cell || Game.blocks.length >= 300) return null;
+      Game.blocks.push({ x: cell.c * TS, y: GY + cell.r * TS, id: def.plant, hp: 1, t: Math.floor(Game.clock) });
+      Game.blocksChanged();
+      return '';
+    }
+    const mid = colOf(p.x + p.w / 2);
+    let c = mid + p.dir, r = Math.floor((p.y + p.h - 1 - GY) / TS);
+    if (at) { c = at.c | 0; r = at.r | 0; if (Math.hypot(c * TS + 8 - p.x, GY + r * TS + 8 - p.y) > 72) return null; }
+    if (id === 'bucket') {
+      const spot = (at ? [[c, r]] : [[c, r], [c, r + 1], [mid, r], [mid, r + 1]]).find(([x, y]) => LIQUID(Terrain.at(x, y)));
+      if (!spot) return null;
+      const type = Terrain.at(...spot);
+      this.set(spot[0], spot[1], 0);
+      return type === 7 ? 'lbucket' : 'wbucket';
+    }
+    if (id !== 'wbucket' && id !== 'lbucket') return null;
+    const type = id === 'wbucket' ? 8 : 7, other = type === 8 ? 7 : 8;
+    if (Terrain.solid(c, r)) r--;
+    else if (!at) for (let n = 0; n < 4 && !Terrain.at(c, r + 1); n++) r++;
+    if (c < 0 || c >= COLS || Terrain.solid(c, r)) return null;
+    // water and lava harden into obsidian where they meet
+    let hard = Terrain.at(c, r) === other;
+    for (const [x, y] of [[c - 1, r], [c + 1, r], [c, r + 1], [c, r - 1]]) if (Terrain.at(x, y) === other) {
+      if (other === 7) this.set(x, y, 11); else hard = true;
+    }
+    this.set(c, r, hard ? 11 : type);
+    return 'bucket';
+  },
+
+  // ---- crops ----
+  ripeness(b) {
+    const c = b.x / TS, r = (b.y - GY) / TS;
+    let wet = false;
+    for (let dx = -4; dx <= 4; dx++) if (Terrain.at(c + dx, r) === 8 || Terrain.at(c + dx, r + 1) === 8) wet = true;
+    return Math.min(1, Math.max(0, (Game.clock - (b.t || 0)) / (wet ? 45 : 90)));
+  },
+  harvest(p, b) {
+    const ripe = this.ripeness(b) >= 1;
+    if (b.id === 'wheatcrop') { if (ripe) Game.give(p, 'wheat', 2); Game.give(p, 'seeds', ripe ? 2 : 1); }
+    else Game.give(p, 'carrot', ripe ? 3 : 1);
+  },
+
+  // ---- things the OPEN button can use ----
+  near() {
+    const p = Game.p, cx = p.x + p.w / 2;
+    if (Math.abs(p.y + p.h - GY) < 4) {
+      const house = HOUSES.find(h => Math.abs(cx - h.x - 30) < 16);
+      if (house) return { id: 'house', house };
+    }
+    const chest = CHESTS.find(t => !Save.data.opened[t.key] && Math.abs(cx - t.c * TS - 8) < 24 && Math.abs(p.y + p.h - GY) < 20);
+    return chest ? { id: 'chest', chest } : null;
+  },
+  openChest(chest) {
+    if (Save.data.opened[chest.key]) return;
+    Save.data.opened[chest.key] = 1;
+    Save.data.coins += chest.coins;
+    for (const [id, n] of chest.loot) Inv.add(id, n);
+    Save.store();
+    Sfx.play('win');
+    UI.show('<h2>TREASURE!</h2><p>+' + chest.coins + ' coins<br>' + chest.loot.map(([id, n]) => n + ' ' + ITEMS[id].name).join('<br>') + '</p>', [['TAKE IT ALL', () => Bag.close(), 'gold']]);
+    Game.running = Game.online && Net.role === 'host';
+  },
+
+  // ---- inside a village house ----
+  house(h) {
+    const d = Save.data, key = 'house' + h.x, gift = !d.opened[key];
+    let at = 40, goal = 40, note = 'Welcome to my home!';
+    const show = () => {
+      UI.show('<div id="station"><h2>' + h.who + "'S HOUSE</h2><canvas id=\"room\" width=\"160\" height=\"64\"></canvas><p id=\"stinfo\"></p><div id=\"stlist\"></div></div>", [['LEAVE HOUSE', () => Bag.close(), 'gold']]);
+      Game.running = Game.online && Net.role === 'host';
+      $('stinfo').textContent = note + '  Coins: ' + d.coins;
+      const option = (label, button, can, fn) => {
+        const div = document.createElement('div');
+        div.className = 'recipe';
+        div.innerHTML = '<span></span>';
+        div.firstChild.textContent = label;
+        div.firstChild.style.cssText = 'flex:1;width:auto;height:auto';
+        const b = Bag.slot(div, () => { const top = $('stlist').scrollTop; fn(); Save.store(); show(); $('stlist').scrollTop = top; }, 'wide');
+        b.textContent = button;
+        b.disabled = !can;
+        $('stlist').appendChild(div);
+      };
+      if (!d.opened[key]) option('House chest', 'OPEN', true, () => { d.opened[key] = 1; Inv.add('bread', 2); Inv.add('torch', 4); note = 'You found bread and torches.'; goal = 132; });
+      const night = Worlds.isNight(Game.clock);
+      option(night ? 'Sleep until morning' : 'Bed (only at night)', 'SLEEP', night && Net.role !== 'client', () => { Game.clock = (Math.floor(Game.clock / CYCLE) + 1) * CYCLE; d.clock = Game.clock; Game.p.hp = Game.p.maxHp; note = 'Good morning!'; goal = 18; });
+      for (const [from, n, to, m] of h.trades) {
+        const have = from === 'coins' ? d.coins : Inv.count(from), name = id => id === 'coins' ? 'COINS' : ITEMS[id].name;
+        option(n + ' ' + name(from) + ' for ' + m + ' ' + name(to), 'TRADE', have >= n, () => {
+          if (to !== 'coins' && Inv.add(to, m)) { note = 'Your bag is full.'; return; }
+          if (from === 'coins') d.coins -= n; else Inv.remove(from, n);
+          if (to === 'coins') d.coins += m;
+          note = 'Thank you!'; goal = 96; Sfx.play('coin');
+        });
+      }
+      const canvas = $('room'), x = canvas.getContext('2d');
+      const box = (a, b, w, hh, c) => { x.fillStyle = c; x.fillRect(a, b, w, hh); };
+      const hero = () => Life.dressed(d.gender + '_' + d.skin + '_' + (Math.abs(goal - at) > 1 ? animFrame('walk', performance.now() / 1000) : animFrame('idle', performance.now() / 1000)), toolLevels().gear);
+      buildHero(d.skin);
+      let last = performance.now();
+      const draw = now => {
+        if (!canvas.isConnected) return;
+        at += Math.sign(goal - at) * Math.min(Math.abs(goal - at), (now - last) / 1000 * 60);
+        last = now;
+        box(0, 0, 160, 64, '#8a5a34');
+        for (let i = 0; i < 160; i += 20) box(i, 0, 1, 50, '#70482a');
+        box(0, 50, 160, 14, '#56301f');
+        box(62, 8, 24, 18, '#1a1020'); box(64, 10, 20, 14, night ? '#1d1a4a' : '#8fd0ff'); box(73, 10, 2, 14, '#1a1020');
+        box(4, 40, 30, 10, '#e43b44'); box(4, 36, 9, 6, '#fff'); box(4, 50, 30, 3, '#3d2416');
+        box(128, 40, 18, 12, d.opened[key] ? '#3d2416' : '#a9743f'); box(136, 43, 3, 4, '#ffd23f'); box(128, 38, 18, 3, '#56301f');
+        // the villager
+        box(108, 31, 10, 10, '#f2b880'); box(108, 28, 10, 4, '#56301f'); box(110, 35, 2, 2, '#1a1020'); box(106, 41, 14, 12, h.shirt); box(108, 53, 4, 5, '#3a3344'); box(114, 53, 4, 5, '#3a3344');
+        x.save();
+        x.translate(Math.round(at), 41);
+        if (goal < at) x.scale(-1, 1);
+        x.drawImage(hero(), -8, 0);
+        x.restore();
+        requestAnimationFrame(draw);
+      };
+      canvas.onclick = e => { goal = Math.max(12, Math.min(148, e.offsetX / canvas.clientWidth * 160)); };
+      requestAnimationFrame(draw);
+    };
+    if (Net.role === 'client' && Net.host) { Net.host.send({ t: 'keys' }); Net.last = ''; }
+    show();
+  },
+
+  // ---- furnace ----
+  furnace() {
+    const d = Save.data;
+    UI.show('<div id="station"><h2>FURNACE</h2><p id="stinfo"></p><div id="stlist"></div></div>', [['CLOSE', () => Bag.close(), 'gold']]);
+    Game.running = Game.online && Net.role === 'host';
+    const fuel = () => {
+      if (d.fuel > 0) return true;
+      if (Inv.remove('coal', 1)) d.fuel = 8;
+      else if (Inv.remove('lbucket', 1)) { d.fuel = 32; Inv.add('bucket', 1); }
+      else if (Inv.remove('planks', 1)) d.fuel = 1;
+      return d.fuel > 0;
+    };
+    const redraw = () => {
+      $('stinfo').textContent = 'Fuel left: ' + d.fuel + '. Burns coal, lava or planks.';
+      $('stlist').innerHTML = '';
+      for (const [from, to] of [['rawiron', 'iron'], ['log', 'coal'], ['pork', 'cpork'], ['beef', 'cbeef'], ['chicken', 'cchicken'], ['mutton', 'cmutton']]) {
+        const div = document.createElement('div'), pic = document.createElement('span');
+        div.className = 'recipe';
+        Bag.icon(pic, to, 1);
+        div.appendChild(pic);
+        div.insertAdjacentHTML('beforeend', '<span>' + ITEMS[to].name + '<small>from ' + ITEMS[from].name + ' (' + Inv.count(from) + ')</small></span>');
+        const b = Bag.slot(div, () => {
+          let n = Inv.count(from);
+          while (n-- > 0 && fuel()) {
+            Inv.remove(from, 1);
+            if (Inv.add(to, 1)) { Inv.add(from, 1); break; }
+            d.fuel--;
+          }
+          Save.store(); Sfx.play('coin'); redraw();
+        }, 'wide');
+        b.textContent = 'SMELT';
+        b.disabled = !Inv.count(from);
+        $('stlist').appendChild(div);
+      }
+    };
+    redraw();
+  },
+
+  // ---- drawing ----
+  scenery(cam, time) {
+    const seen = (x, w) => x + w > cam && x < cam + VW;
+    for (const [a, b] of ISLES) for (const c of [a + 3, b - 3]) {
+      const x = c * TS;
+      if (!seen(x - 24, 60)) continue;
+      for (let i = 0; i < 8; i++) rect(x + Math.floor(i / 3), GY - 6 - i * 6, 5, 6, i % 2 ? '#a9743f' : '#8a5a34');
+      for (const [dx, dy, w] of [[-18, -48, 20], [4, -48, 20], [-12, -55, 14], [4, -55, 14], [-3, -60, 10]]) { rect(x + dx, GY + dy, w, 5, '#2f7d46'); rect(x + dx, GY + dy, w, 2, '#63c74d'); }
+    }
+    for (const t of CHESTS) {
+      const x = t.c * TS;
+      if (!seen(x, 16)) continue;
+      const open = Save.data.opened[t.key];
+      rect(x, GY - 12, 16, 12, '#1a1020'); rect(x + 1, GY - 11, 14, 10, '#a9743f'); rect(x + 1, GY - 7, 14, 1, '#1a1020');
+      if (open) rect(x + 1, GY - 11, 14, 4, '#3d2416'); else rect(x + 7, GY - 8, 3, 4, '#ffd23f');
+    }
+  },
+  crop(b) {
+    const k = this.ripeness(b), tall = 3 + Math.floor(k * 9), y = b.y + 16;
+    for (const dx of [3, 8, 12]) {
+      rect(b.x + dx, y - tall, 1, tall, '#2f7d46'); rect(b.x + dx - 1, y - tall + 2, 3, 1, '#63c74d');
+      if (k >= 1) rect(b.x + dx - 1, y - tall - 3, 3, 4, b.id === 'wheatcrop' ? '#ffd23f' : '#f2761e');
+    }
+  },
+  boat(p) {
+    const x = Math.round(p.x + p.w / 2), y = Math.round(p.y + p.h - 7);
+    rect(x - 14, y, 28, 3, '#1a1020'); rect(x - 13, y + 1, 26, 2, '#c9925a'); rect(x - 12, y + 3, 24, 4, '#8a5232'); rect(x - 8, y + 7, 16, 2, '#56301f');
+  }
+};
+
+// The OPEN button now works for stations, houses and chests
+{
+  const nearBlock = Life.nearStation, openBlock = Life.station;
+  Life.nearStation = () => Game.blocks.find(b => b.id === 'furnace' && Math.abs(b.x + 8 - Game.p.x - Game.p.w / 2) < 36 && Math.abs(b.y - Game.p.y) < 34) || nearBlock.call(Life) || Island.near();
+  Life.station = target => {
+    if (target.id === 'house') return Island.house(target.house);
+    if (target.id === 'chest') return Island.openChest(target.chest);
+    if (Net.role === 'client' && Net.host) { Net.host.send({ t: 'keys' }); Net.last = ''; }
+    return target.id === 'furnace' ? Island.furnace() : openBlock.call(Life, target);
+  };
+}
 </script>
 </body>
 </html>
