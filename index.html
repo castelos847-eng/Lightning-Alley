@@ -205,6 +205,15 @@ body.cursor canvas#game{cursor:crosshair}
 #cneed>div{display:flex;align-items:center;gap:5px;font:600 11px system-ui,sans-serif;text-align:left}#cneed canvas{width:18px;height:18px;image-rendering:pixelated}
 #cneed .have{color:#7dff6b}#cneed .miss{color:#ff6b6b}
 #cinfo .make{width:100%;min-height:30px;flex-shrink:0;position:sticky;bottom:0;background:#4cc31f}
+canvas#vitals{position:fixed;left:50%;transform:translateX(-50%);bottom:61px;width:272px;height:29px;padding:0;background:none;border:0;image-rendering:pixelated;pointer-events:none;text-shadow:none}
+canvas#vitals.hidden{display:none}
+.menu{border:3px solid #2b160c;border-radius:7px;color:#ffe2b0;letter-spacing:1px;text-shadow:2px 2px #2b160c;box-shadow:inset 0 3px #ffffff3a,inset 0 -5px #0000004d,0 5px #1a0d06,0 0 0 2px #e0a060aa}
+.menu:active{transform:translateY(4px);box-shadow:inset 0 2px #0006,0 1px #1a0d06}
+.icon{border:3px solid #2b160c;border-radius:7px;box-shadow:inset 0 3px #ffffff3a,0 4px #1a0d06}
+#screen.home h1{padding:10px 18px 6px;border:4px solid #2b160c;border-radius:10px;background:repeating-linear-gradient(180deg,#0000 0 11px,#0003 11px 13px),#6b3c1e;box-shadow:inset 0 3px #ffffff30,0 5px #1a0d06;flex-shrink:0}
+
+.menu{text-shadow:1px 1px #2b160c}
+#me{border:3px solid #2b160c;border-radius:7px;background:linear-gradient(#a9683a,#7a4522);box-shadow:inset 0 3px #ffffff3a,0 4px #1a0d06}
 </style>
 </head>
 <body>
@@ -263,7 +272,7 @@ const Save = {
         if (k in d && typeof d[k] === typeof this.data[k] && Array.isArray(d[k]) === Array.isArray(this.data[k])) this.data[k] = d[k];
       }
       this.data.fov = Math.max(90, Math.min(190, this.data.fov));
-      if (!['blue', 'red', 'green', 'gold', 'knight'].includes(this.data.skin)) this.data.skin = 'blue';
+      if (!['blue', 'red', 'green', 'gold', 'knight', 'spark'].includes(this.data.skin)) this.data.skin = 'blue';
       this.store();
       return true;
     } catch (e) { return false; }
@@ -554,7 +563,7 @@ function heroFrame(skin, girl, head, body, f, gear = '0000') {
   c.width = 16; c.height = 17;
   const rows = body[f.body || 'idle'].slice();
   if (f.legs) {
-    const [a, z] = skin === 'knight' ? ['m', 'M'] : girl ? ['s', 'w'] : ['H', 'H'];
+    const [a, z] = skin === 'knight' ? ['m', 'M'] : skin === 'spark' ? ['w', 'm'] : girl ? ['s', 'w'] : ['H', 'H'];
     LEGS[f.legs].forEach((row, i) => rows[5 + i] = row.replace(/a/g, a).replace(/z/g, z));
   }
   const [helm, chest, legs, boots] = gear;
@@ -607,9 +616,11 @@ const THEMES = {
   crypt: { sky: ['#06110f', '#163630'], ground: '#2e4a46', top: '#4f8a78', deco: 'wall' },
   lava: { sky: ['#1a0606', '#5a1a10'], ground: '#4a2420', top: '#f2761e', deco: 'wall' }
 };
+// the ocean ends at this column and the Far Shore begins
+const SHORE = 330;
 // Open World: places you can teleport to, and the monsters that live there
 const WORLD = {
-  theme: 'forest', len: 5100, pits: [],
+  theme: 'forest', len: 10240, pits: [],
   plats: [[2250, 135, 50], [2350, 135, 50], [2850, 120, 90]],
   places: [['Town', 40], ['Farm', 660], ['Forest', 1360], ['Lake', 2160], ['Cave', 2680]],
   trees: [450, 530, 600, 1270, 1330, 1440, 1520, 1610, 1690, 1760, 1860, 1940, 2030, 2100, 2560, 2620],
@@ -889,7 +900,8 @@ Game.teleport = function (p, i) {
 
 Game.follow = function () {
   this.cam = Math.max(0, Math.min(this.p.x - VW * .4, this.level.len - VW));
-  this.camY = this.mode === 'world' ? Math.round(this.p.y + this.p.h - GY) : 0;
+  // look a little lower so the hearts and hotbar do not cover the hero
+  this.camY = this.mode === 'world' ? Math.round(this.p.y + this.p.h - GY) + 22 : 0;
 };
 
 Game.movePlayer = function (p, dt) {
@@ -1165,12 +1177,13 @@ function worldScenery(cam, time, crops) {
 }
 
 Game.draw = function (time) {
-  const L = this.level, th = THEMES[L ? L.theme : 'market'];
+  const L = this.level, th = THEMES[L ? L.theme : 'forest'];
   const cam = L ? Math.round(this.cam) : time * 20;
   g.setTransform(1, 0, 0, 1, 0, 0);
   // Banded sky for a pixel look
   for (let i = 0; i < 12; i++) rect(0, i * cv.height / 12, VW, Math.ceil(cv.height / 12) + 1, i < 6 ? th.sky[0] : th.sky[1]);
   for (let x = 0; x < VW; x += 4) rect(x, cv.height / 2 - 2 + (x % 8 ? 2 : 0), 4, 2, th.sky[1]);
+  if (L && this.mode === 'world') Scenery.clouds(cam, time);
   g.translate(0, OY);
   const camY = L && this.mode === 'world' ? this.camY : 0;
   const world = !!L && this.mode === 'world';
@@ -1209,16 +1222,14 @@ Game.draw = function (time) {
     for (const [x, y, w] of L.plats) { rect(x, y, w, 8, THEMES.forest.ground); rect(x, y, w, 4, THEMES.forest.top); }
     worldScenery(cam, time, this.crops);
     Island.scenery(cam, time);
+    if (world) Scenery.back(cam);
     // round-leaf trees can be chopped
     for (const t of this.trees) {
       if (t.x < cam - 30 || t.x > cam + VW + 30) continue;
       const GY = surfaceY(t.x);
       if (t.hp <= 0) { rect(t.x - 5, GY - 6, 10, 6, '#5a3822'); rect(t.x - 4, GY - 6, 8, 2, '#d9a066'); continue; }
       const x = t.x + (t.hit > 0 ? (Math.floor(time * 40) % 2) * 2 - 1 : 0);
-      rect(x - 5, GY - 30, 10, 30, '#1a1020'); rect(x - 4, GY - 30, 8, 30, '#8a5a34'); rect(x - 2, GY - 30, 2, 30, '#a9743f');
-      for (const [dx, dy, w, h] of [[-13, -52, 26, 8], [-19, -45, 38, 16], [-14, -30, 28, 6]]) rect(x + dx - 1, GY + dy - 1, w + 2, h + 2, '#1a1020');
-      for (const [dx, dy, w, h] of [[-13, -52, 26, 8], [-19, -45, 38, 16], [-14, -30, 28, 6]]) rect(x + dx, GY + dy, w, h, '#3f9b3a');
-      for (const [dx, dy] of [[-9, -49], [4, -42], [-14, -38], [8, -33]]) rect(x + dx, GY + dy, 6, 3, '#8bd35a');
+      g.drawImage(oakImage(), Math.round(x - 23), GY - 59);
       for (let i = 0; i < 4 - t.hp; i++) rect(x - 4, GY - 8 - i * 5, 5, 2, '#f2d3a0');
     }
     for (const b of this.blocks) {
@@ -1295,16 +1306,19 @@ Game.draw = function (time) {
   rect(6, 6, 20, 20, '#9fd96b');
   g.drawImage(Sprites[p.info.gender + '_' + p.info.skin + '_idle'], 2, 0, 12, 10, 6, 6, 20, 17);
   const ratio = Math.max(0, p.hp) / p.maxHp;
-  rect(28, 9, 74, 11, '#1a1020');
-  rect(30, 11, 70, 7, '#4a2a30');
-  rect(30, 11, Math.round(70 * ratio), 7, ratio > .5 ? '#63c74d' : ratio > .25 ? '#ffd23f' : '#e43b44');
-  rect(30, 11, Math.round(70 * ratio), 2, '#ffffff66');
+  // the open world shows hearts above the hotbar instead
+  if (!world) {
+    rect(28, 9, 74, 11, '#1a1020');
+    rect(30, 11, 70, 7, '#4a2a30');
+    rect(30, 11, Math.round(70 * ratio), 7, ratio > .5 ? '#63c74d' : ratio > .25 ? '#ffd23f' : '#e43b44');
+    rect(30, 11, Math.round(70 * ratio), 2, '#ffffff66');
+  }
   text('COINS ' + this.earned, VW - 6, 14, '#ffd23f', 'right');
   const where = this.mode === 'stage' ? 'STAGE ' + (this.index + 1) : this.mode === 'world' ? 'OPEN WORLD' : 'ROOM ' + (this.room + 1) + '/' + DUNGEONS[this.index].rooms.length;
   text(where, 6, 40, '#fff');
   if (this.mode === 'world') {
     text((Worlds.isNight(this.clock) ? 'NIGHT ' : 'DAY ') + (1 + Math.floor(this.clock / CYCLE)), 6, 52, '#ffd23f');
-    if (camY >= TS) text('DEPTH ' + Math.floor(camY / TS), 6, 64, '#5ff0ff');
+    if (camY - 22 >= TS) text('DEPTH ' + Math.floor((camY - 22) / TS), 6, 64, '#5ff0ff');
   }
   if (this.mode === 'world') {
     // announce each new area for three seconds
@@ -1350,6 +1364,11 @@ const HEIGHTS = (() => {
   hill(79, 104, 6);
   hill(106, 134, 8);
   hill(185, 212, 4);
+  // the Far Shore
+  hill(352, 370, 4);
+  hill(455, 486, 9);
+  hill(488, 526, 13);
+  hill(606, 636, 7);
   return h;
 })();
 const colOf = x => Math.floor(x / TS);
@@ -1361,7 +1380,7 @@ const Terrain = {
   // The same world is generated on every phone; only dug tiles are saved and shared
   made(c, r) {
     if (c < 0 || c >= COLS) return 9;
-    if (c >= SEA || (c >= LAKE[0] && c <= LAKE[1] && r < 4)) {
+    if ((c >= SEA && c < SHORE) || (c >= LAKE[0] && c <= LAKE[1] && r < 4)) {
       const isle = ISLES.some(([a, b]) => c >= a && c <= b);
       if (r < 0) return 0;
       if (r >= BOTTOM) return 9;
@@ -1372,9 +1391,9 @@ const Terrain = {
     const top = -HEIGHTS[c];
     if (r < top) return 0;
     if (r >= BOTTOM) return 9;
-    if (r === top) return top < -4 ? 3 : 1;
+    if (r === top) return c >= SHORE && c < SHORE + 8 ? 10 : top < -4 ? 3 : 1;
     // caves under the Cave area and deep tunnels
-    if (c > 168 && c < 208 && r >= 4 && r <= 9 && Math.sin(c / 4) * 2 + 6.5 > r - 1 && Math.sin(c / 3) * 2 + 4 < r + 1) return r === 8 && Math.sin(c / 2.3) > .2 ? 7 : 0;
+    if (((c > 168 && c < 208) || (c > 545 && c < 600)) && r >= 4 && r <= 9 && Math.sin(c / 4) * 2 + 6.5 > r - 1 && Math.sin(c / 3) * 2 + 4 < r + 1) return r === 8 && Math.sin(c / 2.3) > .2 ? 7 : 0;
     if (r > 14 && Math.sin(c / 6 + r / 2) + Math.sin(c / 11 - r / 3) > 1.55) return r >= 22 ? 7 : 0;
     if (r < top + 4) return 2;
     const n = rnd(c, r);
@@ -1807,6 +1826,7 @@ const UI = {
     let i = 0;
     const step = () => {
       jobs[i++]();
+      if (!$('fill')) return; // another screen has replaced the loading bar
       $('fill').style.width = (i / jobs.length * 100) + '%';
       if (i < jobs.length) setTimeout(step, 180);
       else setTimeout(Save.data.username ? done : UI.profile, 400);
@@ -1861,8 +1881,8 @@ const UI = {
       '</div></div>', [['EDIT PROFILE', UI.profile, 'gold'], ['CLOSE', UI.menu]]);
     $('pname').textContent = d.name;
     $('puser').textContent = '@' + d.username;
-    $('face').appendChild(makeSprite((d.gender === 'girl' ? GIRL_HEAD.concat(GIRL.idle) : HEAD.concat(HERO.idle)), SKINS[d.skin]));
-    if (d.skin === 'knight') $('face').replaceChildren(makeSprite(KNIGHT_HEAD.concat(KNIGHT.idle)));
+    const skin = SKINS[d.skin], girl = d.gender === 'girl';
+    $('face').appendChild(makeSprite((skin.head || (girl ? GIRL_HEAD : HEAD)).concat((skin.body || (girl ? GIRL : HERO)).idle), skin));
   },
   menu() {
     Game.level = null;
@@ -1904,6 +1924,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['3.0 - Nature update', ['Ancient standing stones around the map', 'New trees, bushes, flowers and clouds', 'Spark Ninja outfit', 'Hearts, food and armor above the hotbar', 'Wooden menu design', 'A map twice as big: the Far Shore']],
       ['2.9 - Survival update', ['Hunger, drops and drowning on Hard', 'Host can change the difficulty', 'A new treasure every 30 seconds', 'New Crafting Table screen', 'Gold, crystal and obsidian gear, new weapons and food', 'Build where the cursor points']],
       ['2.8 - Party update', ['Join a game that already started', 'Unlimited players', 'Choose your background music, even your own']],
       ['2.7 - Friends and style update', ['Player ranks', 'Better chat with quick messages', 'Change theme, even with your own photo', 'Background music', 'Credits']],
@@ -2937,7 +2958,16 @@ const axeLevel = id => (ITEMS[id] && ITEMS[id].chop) || 0;
 const itemImage = id => cache['item' + id] || (cache['item' + id] = makeSprite(ITEMS[id].art, ITEMS[id].pal));
 // The equipped item, swung while punching or mining
 function drawHeld(p) {
-  if (Game.mode !== 'world' || p.dash > 0 || p.dead > 0) return;
+  if (p.dash > 0 || p.dead > 0) return;
+  // a white slash follows a weapon swing
+  if (p.atk > 0 && (swordLevel(p) || p.info.skin === 'spark')) {
+    const turn = 1 - p.atk / .18, cx = p.x + p.w / 2 + p.dir * 7, cy = p.y + 9;
+    for (let i = 0; i < 9; i++) {
+      const a = -1.3 + turn + i * .2;
+      rect(cx + p.dir * Math.cos(a) * 13, cy + Math.sin(a) * 13, 2 + (i > 2 && i < 7), 2, i > 2 && i < 7 ? '#ffffff' : '#bfe9ff');
+    }
+  }
+  if (Game.mode !== 'world') return;
   const mining = p.mine > 0 && p.digging && p.tools.pick;
   const id = mining ? ['wpick', 'spick', 'ipick', 'gpick', 'cpick', 'opick'][p.tools.pick - 1] : p.held;
   if (!ITEMS[id]) return;
@@ -3102,7 +3132,9 @@ ADVANCEMENTS.push(['cook', 'HOT STUFF', 'Place a furnace', () => Game.blocks.som
   ['treasure', 'TREASURE HUNTER', 'Open an island chest', () => Object.keys(Save.data.opened).some(k => k.startsWith('isle'))]);
 ADVANCEMENTS.find(a => a[0] === 'iron')[3] = () => Inv.count('iron') + Inv.count('rawiron') > 0;
 HERDS.push(['chicken', 240 * 16], ['pig', 274 * 16]);
-WORLD.places.push(['Ocean', 3400]);
+WORLD.places.push(['Ocean', 3400], ['Far Shore', 5300], ['Meadow', 5950], ['Stone Valley', 6500], ['Highlands', 7300], ['Deep Cave', 8750], ['Frontier', 9650]);
+WORLD.trees.push(5700, 5790, 6000, 6080, 6170, 6260, 7000, 7100, 7180, 8500, 8580, 8680, 9620, 9700, 10180);
+HERDS.push(['cow', 5850], ['sheep', 6120], ['rabbit', 6700], ['pig', 8500], ['chicken', 9700], ['cow', 10150]);
 
 const HOUSES = [
   { x: 90, who: 'FARMER', shirt: '#63c74d', trades: [['wheat', 3, 'coins', 8], ['carrot', 3, 'coins', 8], ['coins', 5, 'seeds', 4], ['coins', 8, 'carrot', 2]] },
@@ -3118,7 +3150,7 @@ const CHESTS = [
 const Island = {
   floating(p) { return p.held === 'boat' && Terrain.at(colOf(p.x + p.w / 2), Math.floor((p.y + p.h - 2 - GY) / TS)) === 8; },
   areaName(p) {
-    if (p.y > GY + 70 && p.x < SEA * TS) return 'MINES';
+    if (p.y > GY + 70 && (p.x < SEA * TS || p.x > SHORE * TS)) return 'MINES';
     const c = colOf(p.x);
     if (ISLES.some(([a, b]) => c >= a && c <= b)) return 'TREASURE ISLE';
     let name = 'TOWN';
@@ -3847,10 +3879,6 @@ Life.hud = function (world) {
   dropButton.classList.toggle('hidden', !world || !Inv.clean()[Save.data.hand]);
   if (world && Game.treasures > Game.treasureSeen) { Game.treasureSeen = Game.treasures; bannerUntil = Date.now() + 3500; $('banner').textContent = 'NEW TREASURE GENERATED!'; }
   $('banner').classList.toggle('hidden', !world || Date.now() > bannerUntil);
-  if (!world) return;
-  const food = Math.ceil(Game.p.food === undefined ? 20 : Game.p.food), air = Math.ceil(Game.p.air === undefined ? 10 : Game.p.air);
-  const text = 'FOOD ' + food + '/20' + (air < 10 ? '   AIR ' + air : '');
-  if ($('vitals').textContent !== text) { $('vitals').textContent = text; $('vitals').style.color = food <= 4 || air <= 3 ? '#ff6b6b' : '#ffd9a0'; }
 };
 
 // ---- the new Crafting Table screen ----
@@ -3905,6 +3933,184 @@ Life.station = function (block) {
   };
   draw();
 };
+</script>
+<script>
+// Standing stones, nature, a white hooded skin, icon bars and the wooden menu. All art is made here.
+
+// ---- new outfit: Spark Ninja ----
+const NINJA_HEAD = [
+  '................',
+  '.......kk.......',
+  '.....kkwwkk.....',
+  '....kwwwwwwk....',
+  '...kwwwywwwwk...',
+  '...kwwkkkkkkk...',
+  '...kwkkekkekk...',
+  '...kmwkkkkkkk...',
+  '....kmwwwwwk....'];
+const NINJA = {
+  idle: ['....kyyyyyyk....', '..kyyywwwwyk....', '...kwwwwyywk....', '...kwwwyywwk....', '....kmmmmmk.....', '....kwwk.kwwk...', '....kmmk.kmmk...', '...kkkkk.kkkkk..'],
+  run1: ['.kkkkyyyyyyk....', 'kyyyywwwwwyk....', '..kkwwwwyywkk...', '....kwwyywwwk...', '....kmmmmmmk....', '...kwwk..kwwk...', '..kmmk.....kmmk.', '..kkk......kkkk.'],
+  run2: ['..kkkyyyyyyk....', '.kyyywwwwwyk....', '..kkkwwwyywk....', '...kwwwyywwk....', '....kmmmmmk.....', '.....kwwwwk.....', '......kmmmk.....', '......kkkkkk....'],
+  punch: ['....kyyyyyyk....', '..kyyywwwwwwwwww', '.kyykwwwyywwmmww', '...kwwwyywwk....', '....kmmmmmk.....', '...kwwk..kwwk...', '..kmmk....kmmk..', '..kkkk....kkkk..']
+};
+SKINS.spark = { name: 'Spark Ninja', price: 800, head: NINJA_HEAD, body: NINJA, e: '#5ff0ff' };
+
+// ---- pixel pictures built from simple shapes ----
+function picture(key, w, h, paintIt) {
+  if (!cache[key]) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    paintIt(c.getContext('2d'));
+    cache[key] = c;
+  }
+  return cache[key];
+}
+const box = (x, a, b, w, h, color) => { x.fillStyle = color; x.fillRect(a, b, w, h); };
+// round pixel clumps with one dark outline around the whole group
+function clumps(x, list, outline, base, light) {
+  const disc = (cx, cy, r, color) => { for (let dy = -r; dy <= r; dy++) { const half = Math.round(Math.sqrt(r * r - dy * dy)); box(x, cx - half, cy + dy, half * 2 + 1, 1, color); } };
+  for (const [cx, cy, r] of list) disc(cx, cy, r + 1, outline);
+  for (const [cx, cy, r] of list) disc(cx, cy, r, base);
+  for (const [cx, cy, r] of list) disc(cx - Math.round(r / 4), cy - Math.round(r / 3), Math.round(r / 2.2), light);
+}
+const oakImage = () => picture('oak', 46, 60, x => {
+  box(x, 18, 30, 10, 30, '#1a1020'); box(x, 19, 30, 8, 30, '#8a5a34'); box(x, 21, 32, 2, 28, '#a9743f');
+  box(x, 14, 57, 18, 3, '#1a1020'); box(x, 16, 57, 14, 2, '#8a5a34');
+  clumps(x, [[23, 13, 11], [12, 23, 10], [34, 23, 10], [23, 27, 11]], '#14361c', '#3f9b3a', '#7cc84e');
+});
+const bushImage = () => picture('bush', 28, 15, x => clumps(x, [[7, 10, 5], [14, 7, 6], [21, 10, 5]], '#14361c', '#35803a', '#6ab845'));
+const cloudImage = () => picture('cloud', 46, 20, x => clumps(x, [[11, 12, 6], [22, 9, 8], [34, 12, 6]], '#a9c4dd', '#eaf6ff', '#ffffff'));
+const grassImage = () => picture('tuft', 11, 7, x => {
+  for (const [a, b, h] of [[0, 3, 4], [2, 1, 6], [5, 0, 7], [7, 2, 5], [9, 4, 3]]) { box(x, a, b, 2, h, '#2f7d46'); box(x, a, b, 1, h - 1, '#8bd35a'); }
+});
+const flowerImage = (petal) => picture('flower' + petal, 9, 11, x => {
+  box(x, 4, 5, 1, 6, '#2f7d46'); box(x, 2, 8, 2, 1, '#63c74d'); box(x, 5, 7, 2, 1, '#63c74d');
+  box(x, 3, 0, 3, 7, petal); box(x, 1, 2, 7, 3, petal); box(x, 3, 2, 3, 3, '#ffd23f');
+});
+const capImage = () => picture('cap', 13, 11, x => {
+  box(x, 5, 5, 4, 6, '#1a1020'); box(x, 6, 5, 2, 5, '#f2d3a0');
+  box(x, 3, 0, 7, 1, '#1a1020'); box(x, 1, 1, 11, 2, '#1a1020'); box(x, 0, 3, 13, 3, '#1a1020');
+  box(x, 2, 1, 9, 2, '#3d8bfd'); box(x, 1, 3, 11, 2, '#3d8bfd'); box(x, 3, 2, 2, 2, '#bfe9ff'); box(x, 8, 3, 2, 1, '#bfe9ff');
+});
+const logImage = () => picture('fallen', 26, 10, x => {
+  box(x, 0, 0, 26, 10, '#1a1020'); box(x, 1, 1, 24, 8, '#8a5a34'); box(x, 1, 1, 6, 8, '#d9a066'); box(x, 3, 3, 2, 4, '#8a5a34'); box(x, 9, 3, 14, 1, '#56301f'); box(x, 12, 6, 10, 1, '#56301f');
+});
+
+// ancient stones with moss and glowing lightning runes
+function pillar(x, left, top, width, height) {
+  for (let y = 0; y < height; y++) {
+    const inset = y < 6 ? 6 - y : (y * 7 + left) % 17 < 3 ? 1 : 0;
+    const a = left + inset, w = width - inset * 2;
+    if (w < 3) continue;
+    box(x, a - 1, top + y, w + 2, 1, '#1a1020');
+    box(x, a, top + y, w, 1, '#7d8296');
+    box(x, a, top + y, Math.ceil(w / 3), 1, '#9aa0b4');
+    box(x, a + w - Math.ceil(w / 4), top + y, Math.ceil(w / 4), 1, '#5a5f73');
+  }
+}
+const moss = (x, a, b, w) => { box(x, a, b, w, 2, '#63c74d'); for (let i = 0; i < w; i += 3) box(x, a + i, b + 2, 2, 1 + (i % 2) * 2, '#3f9b3a'); };
+const rune = (x, a, b) => { for (const [dx, dy] of [[3, 0], [2, 1], [1, 2], [2, 2], [3, 2], [2, 3], [1, 4]]) box(x, a + dx, b + dy, 1, 2, '#5ff0ff'); };
+const STONES = {
+  single: () => picture('stone1', 24, 58, x => { pillar(x, 4, 2, 16, 56); moss(x, 9, 1, 7); moss(x, 3, 34, 6); rune(x, 9, 18); moss(x, 1, 54, 22); }),
+  twin: () => picture('stone2', 46, 70, x => { pillar(x, 3, 2, 20, 68); pillar(x, 27, 20, 15, 50); moss(x, 9, 1, 9); moss(x, 30, 19, 8); moss(x, 2, 40, 6); rune(x, 10, 22); rune(x, 32, 36); moss(x, 1, 66, 44); }),
+  arch: () => picture('stone3', 76, 58, x => {
+    pillar(x, 3, 14, 16, 44); pillar(x, 57, 14, 16, 44);
+    box(x, 6, 5, 64, 16, '#1a1020'); box(x, 7, 6, 62, 14, '#7d8296'); box(x, 7, 6, 62, 4, '#9aa0b4'); box(x, 7, 17, 62, 3, '#5a5f73'); box(x, 30, 6, 1, 14, '#1a1020'); box(x, 47, 6, 1, 14, '#1a1020');
+    moss(x, 14, 4, 14); moss(x, 52, 4, 9); box(x, 40, 20, 1, 14, '#2f7d46'); box(x, 38, 26, 2, 2, '#63c74d'); box(x, 41, 31, 2, 2, '#63c74d');
+    rune(x, 36, 8); rune(x, 8, 28); rune(x, 62, 28); moss(x, 1, 54, 20); moss(x, 55, 54, 20);
+  })
+};
+const MONUMENTS = [['arch', 520], ['single', 1150], ['twin', 1760], ['arch', 2520], ['twin', 3080], ['single', 3960], ['arch', 4420], ['twin', 4950],
+  // Stone Valley on the Far Shore
+  ['arch', 6480], ['twin', 6590], ['single', 6680], ['arch', 6780], ['twin', 6880], ['single', 8500], ['arch', 9650], ['twin', 10120]];
+
+const Scenery = {
+  stand(img, x, sink = 1) {
+    const y = surfaceY(x);
+    if (Terrain.ground(colOf(x), Math.round((y - GY) / TS))) g.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height + sink));
+  },
+  clouds(cam, time) {
+    if (Worlds.isNight(Game.clock)) return;
+    const img = cloudImage(), span = VW + 120;
+    for (let i = 0; i < 5; i++) g.drawImage(img, Math.round(((i * 137 - cam * .15 - time * 4) % span + span) % span - 60), 14 + (i * 29) % 46);
+  },
+  back(cam) {
+    for (const [kind, x] of MONUMENTS) if (x > cam - 80 && x < cam + VW + 80) this.stand(STONES[kind](), x, 3);
+    // the same column always grows the same plant
+    for (let c = colOf(cam) - 2; c <= colOf(cam + VW) + 2; c++) {
+      if (c < 0 || c >= COLS) continue;
+      const x = c * TS + 8, y = surfaceY(x);
+      if (Terrain.at(c, Math.round((y - GY) / TS)) !== 1) continue;
+      const n = (c * 73 + 11) % 23;
+      if (n === 0) this.stand(bushImage(), x, 2);
+      else if (n === 5 || n === 16) this.stand(grassImage(), x);
+      else if (n === 9) this.stand(flowerImage('#ffffff'), x);
+      else if (n === 13) this.stand(flowerImage('#3d8bfd'), x);
+      else if (n === 19) this.stand(capImage(), x);
+      else if (n === 21 && c % 3 === 0) this.stand(logImage(), x, 2);
+    }
+  }
+};
+
+// ---- hearts, food and armor above the hotbar ----
+const HEART = ['.kk.kk.', 'krrkrrk', 'krwrrrk', 'krrrrrk', '.krrrk.', '..krk..', '...k...'];
+const DRUM = ['...kkk.', '..kaaak', '..kaaak', '..kaak.', '.wkkk..', 'ww.....', '.w.....'];
+const VEST = ['kk...kk', 'kmkkkmk', 'kmmmmmk', '.kmmmk.', '.kmmmk.', '.kmmmk.', '.kkkkk.'];
+const BUBBLE = ['..kkk..', '.kbbbk.', 'kbwbbbk', 'kbbbbbk', 'kbbbbbk', '.kbbbk.', '..kkk..'];
+const bars = document.createElement('canvas');
+bars.id = 'vitals';
+bars.className = 'hidden';
+bars.width = 162; bars.height = 17;
+$('vitals').replaceWith(bars);
+const icon = (name, rows, colors) => picture('bar' + name, 7, 7, x => x.drawImage(makeSprite(rows, colors), 0, 0));
+let barKey = '';
+const Bars = {
+  draw() {
+    const p = Game.p;
+    const hearts = Math.ceil(Math.max(0, p.hp) / p.maxHp * 20), food = Math.ceil(p.food === undefined ? 20 : p.food);
+    const gear = p.tools.gear || '0000';
+    const armor = Math.ceil([...gear].reduce((sum, n) => sum + [0, 1, 2, 2.3, 2.7, 3][+n], 0) / 12 * 20);
+    const air = p.air === undefined ? 10 : Math.ceil(p.air);
+    const key = [hearts, food, armor, air].join();
+    if (key === barKey) return;
+    barKey = key;
+    const x = bars.getContext('2d');
+    x.clearRect(0, 0, bars.width, bars.height);
+    // each icon counts for two points, so it can be shown half full
+    const row = (value, left, top, full, empty, flip) => {
+      for (let i = 0; i < 10; i++) {
+        const at = flip ? left - i * 8 : left + i * 8;
+        x.drawImage(empty, at, top);
+        const share = Math.max(0, Math.min(2, value - i * 2)) / 2;
+        if (share) x.drawImage(full, 0, 0, Math.ceil(7 * share), 7, at, top, Math.ceil(7 * share), 7);
+      }
+    };
+    const dark = { k: '#000000', r: '#3a3344', w: '#3a3344', a: '#3a3344', m: '#3a3344' };
+    row(hearts, 0, 10, icon('heart', HEART), icon('noheart', HEART, dark));
+    row(food, 155, 10, icon('drum', DRUM, { a: '#c0702b', w: '#ffffff' }), icon('nodrum', DRUM, dark), true);
+    if (armor) row(armor, 0, 1, icon('vest', VEST, { m: '#cfd8eb' }), icon('novest', VEST, dark));
+    if (air < 10) { const bubble = icon('bubble', BUBBLE, { b: '#5ab4ff' }); for (let i = 0; i < air; i++) x.drawImage(bubble, 155 - i * 8, 1); }
+  }
+};
+const barsHud = Life.hud;
+Life.hud = function (world) {
+  barsHud.call(this, world);
+  bars.classList.toggle('hidden', !world);
+  if (world) Bars.draw();
+};
+
+// ---- wooden menu buttons ----
+const themeApply = Theme.apply;
+Theme.apply = function () {
+  themeApply.call(this);
+  const chosen = Save.data.theme || 'DEFAULT';
+  if (chosen !== 'DEFAULT' && chosen !== 'PHOTO') return;
+  const grain = 'repeating-linear-gradient(180deg,#0000 0 9px,#0000001f 9px 11px),';
+  $('themecss').textContent += '.menu,.icon{background:' + grain + 'linear-gradient(#a9683a,#7a4522)}.menu.gold{background:' + grain + 'linear-gradient(#d28a3c,#9c5a20)}';
+  if (chosen === 'DEFAULT') $('themecss').textContent += '#screen{background:#140c1c88}#screen.intro{background:#000}';
+};
+Theme.apply();
 </script>
 </body>
 </html>
