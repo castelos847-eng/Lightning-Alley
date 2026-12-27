@@ -70,7 +70,9 @@ jobs:
                   picked = callback;
                   Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                   intent.addCategory(Intent.CATEGORY_OPENABLE);
-                  intent.setType("image/*");
+                  // open pictures or songs, whichever the game asked for
+                  String[] types = params.getAcceptTypes();
+                  intent.setType(types.length > 0 && types[0].length() > 0 ? types[0] : "*/*");
                   try {
                     startActivityForResult(intent, 1);
                   } catch (Exception e) {
@@ -82,6 +84,7 @@ jobs:
               });
               web.getSettings().setJavaScriptEnabled(true);
               web.getSettings().setDomStorageEnabled(true);
+              web.getSettings().setMediaPlaybackRequiresUserGesture(false);
               setContentView(web);
               web.loadUrl("file:///android_asset/index.html");
             }
