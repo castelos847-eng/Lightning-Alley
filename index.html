@@ -101,7 +101,7 @@ textarea{width:100%;max-width:440px;height:110px;padding:8px;border:3px solid #f
 #tp canvas{width:100%;height:100%;image-rendering:pixelated}
 #chatbtn{position:fixed;top:40px;right:96px;z-index:3;width:36px;height:36px;padding:4px;border:2px solid #fff9;background:#0007}
 #chatbtn canvas{width:100%;height:100%;image-rendering:pixelated}
-#chatlog{position:fixed;left:10px;top:84px;z-index:3;max-width:60%;white-space:pre-wrap;overflow-wrap:anywhere;font:600 12px/1.5 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
+#chatlog{position:fixed;left:10px;top:100px;z-index:3;max-width:60%;white-space:pre-wrap;overflow-wrap:anywhere;font:600 12px/1.5 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
 #chat{position:fixed;left:50%;transform:translateX(-50%);top:84px;z-index:4;display:flex;gap:6px;width:min(460px,94%)}
 #chat input{flex:1;min-width:0;max-width:none;font:14px system-ui,sans-serif}
 #chat button{padding:0 12px;border:3px solid #fff;background:#3b2d5c;color:#fff;font:9px 'Press Start 2P',monospace}
@@ -180,6 +180,15 @@ body.cursor canvas#game{cursor:crosshair}
 #toast small{display:block;font-size:7px;color:#9fff7a}
 #room{width:100%;max-height:30vh;object-fit:contain;image-rendering:pixelated;background:#140c1c;flex-shrink:0}
 #station #stlist{max-height:34vh}
+.ranktag{display:block;font-style:normal;font-size:9px}
+#chatbtn{width:auto;min-width:64px;right:96px;display:flex;align-items:center;gap:4px;font:8px 'Press Start 2P',monospace;color:#fff}
+#chatbtn.hidden,#quick.hidden,#photo.hidden{display:none}
+#chatbtn canvas{width:24px;height:24px}
+#chat{flex-wrap:wrap}
+#quick{display:flex;gap:6px;width:100%}
+#quick button{flex:1;padding:8px 2px}
+#chatlog div{background:#0006;padding:0 6px;margin-bottom:2px;width:fit-content}
+.box.credits{text-align:center}
 </style>
 </head>
 <body>
@@ -203,8 +212,8 @@ body.cursor canvas#game{cursor:crosshair}
 </div>
 <div id="hud"></div>
 <div id="chatlog"></div>
-<button id="chatbtn" class="hidden" aria-label="Chat"></button>
-<form id="chat" class="hidden" autocomplete="off"><input id="say" maxlength="60" placeholder="Message" enterkeyhint="send"><button>SEND</button></form>
+<button id="chatbtn" class="hidden" aria-label="Chat">CHAT</button>
+<form id="chat" class="hidden" autocomplete="off"><input id="say" maxlength="60" placeholder="Message" enterkeyhint="send"><button>SEND</button><div id="quick" class="hidden"></div></form>
 <div id="screen"></div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
@@ -223,7 +232,7 @@ const CODES = {
 const Save = {
   key: 'lightning-alley-v1',
   data: { coins: 0, stage: 0, dungeons: [], hp: 0, power: 0, speed: 0, skin: 'blue', skins: ['blue'], sound: true, stars: [], gender: 'boy', username: '', name: '',
-    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [], inv: [], blocks: [], hand: 0, dug: [], armor: {}, xp: 0, sharp: 0, plate: 0, cursor: false, worlds: [], current: '', clock: 0, seed: 0, adv: {}, liquid: {}, opened: {}, fuel: 0 },
+    fov: 90, fps: false, difficulty: 1, graphics: 'high', shake: true, buttons: 1, redeemed: [], inv: [], blocks: [], hand: 0, dug: [], armor: {}, xp: 0, sharp: 0, plate: 0, cursor: false, worlds: [], current: '', clock: 0, seed: 0, adv: {}, liquid: {}, opened: {}, fuel: 0, rank: 'PLAYER', music: true, theme: 'DEFAULT' },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key)) || {}); } catch (e) {}
   },
@@ -1256,7 +1265,7 @@ Game.draw = function (time) {
     } else sprite(img, p.x - 3, p.y + p.h - 17, p.dir < 0);
     if (world && Island.floating(p)) Island.boat(p);
     else drawHeld(p);
-    if (this.online) text(p.info.name, p.x + 5, p.y - 5, p === this.p ? '#ffd23f' : '#fff', 'center');
+    if (this.online) text('[' + rankOf(p.info.rank) + '] ' + p.info.name, p.x + 5, p.y - 5, RANKS[rankOf(p.info.rank)], 'center');
   }
   const p = this.p;
   if (Save.data.graphics !== 'low') for (const q of this.parts) rect(q.x, q.y, 2, 2, q.color);
@@ -1494,11 +1503,12 @@ const Net = {
     else if (this.host && this.host.open) this.host.send({ t: 'chat', text });
   },
   shout(name, text) {
-    for (const c of this.conns) c.send({ t: 'chat', name, text });
-    this.hear(name, text);
+    const rank = (this.members.find(m => m.name === name) || {}).rank;
+    for (const c of this.conns) c.send({ t: 'chat', name, text, rank });
+    this.hear(name, text, rank);
   },
-  hear(name, text) {
-    this.messages = this.messages.concat({ name: String(name).slice(0, 14), text: String(text).slice(0, 60), at: Date.now() }).slice(-6);
+  hear(name, text, rank) {
+    this.messages = this.messages.concat({ name: String(name).slice(0, 14), text: String(text).slice(0, 60), rank: rankOf(rank), at: Date.now() }).slice(-6);
   },
   roomId(code) { return this.prefix + 'r-' + code.replace(/\./g, '-'); },
   userId(name) { return this.prefix + 'u-' + name.toLowerCase().replace(/_/g, '0u0'); },
@@ -1599,8 +1609,8 @@ const Net = {
   },
 
   sendLobby() {
-    const names = this.members.map(m => m.name);
-    for (const c of this.conns) c.send({ t: 'lobby', names, max: this.max, code: this.code });
+    const names = this.members.map(m => m.name), ranks = this.members.map(m => m.rank);
+    for (const c of this.conns) c.send({ t: 'lobby', names, ranks, max: this.max, code: this.code });
     UI.lobby();
   },
 
@@ -1627,10 +1637,10 @@ const Net = {
 
   receive(d) {
     if (d.t === 'loot') { if (d.flag === 'hunter' || d.flag === 'night' || d.flag === 'raid') Save.data.adv['f_' + d.flag] = 1; if (d.xp) { Save.data.xp += Math.max(0, Math.min(100, d.xp | 0)); Save.store(); } if (ITEMS.hasOwnProperty(d.id)) Game.got(d.id, Math.max(1, Math.min(64, d.n | 0))); return; }
-    if (d.t === 'chat') { this.hear(d.name, d.text); return; }
+    if (d.t === 'chat') { this.hear(d.name, d.text, d.rank); return; }
     if (d.t === 'pong') { this.ping = Math.round(performance.now() - d.at); return; }
     if (d.t === 'full') this.fail('That room is full or already playing.');
-    else if (d.t === 'lobby') { this.max = d.max; this.members = d.names.map(name => ({ name })); UI.lobby(); }
+    else if (d.t === 'lobby') { this.max = d.max; this.members = d.names.map((name, i) => ({ name, rank: rankOf((d.ranks || [])[i]) })); UI.lobby(); }
     else if (d.t === 'start') { UI.hide(); this.last = ''; Game.start(d.mode, d.index, d.players.map(p => this.clean(p)), d.you); }
     else if (d.t === 'left' && Game.online) {
       Game.players = d.players.map((info, i) => Object.assign(Game.players.find(p => p.info.name === info.name) || Game.players[i], { info }));
@@ -1853,6 +1863,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['2.7 - Friends and style update', ['Player ranks', 'Better chat with quick messages', 'Change theme, even with your own photo', 'Background music', 'Credits']],
       ['2.6 - Islands update', ['Furnace, lava and buckets', 'Planting wheat and carrots', 'Village houses with traders', 'Boat, ocean, islands and treasure']],
       ['2.5 - Darkness update', ['Torches and dark caves', 'Boom Shrooms, Wild Boars and the Zombie King', 'Held items show in your hand', 'Armor fits every outfit']],
       ['2.4 - Worlds update', ['Create and name your own worlds', 'Day and night with zombies', 'Advancements', 'Settings inside the pause menu']],
@@ -1884,7 +1895,8 @@ const UI = {
       if (d.redeemed.includes(code)) { out.textContent = 'You already used this code.'; return; }
       d.redeemed.push(code);
       let text;
-      if (prize.skin && !d.skins.includes(prize.skin)) { d.skins.push(prize.skin); text = SKINS[prize.skin].name + ' unlocked! Wear it in the Shop.'; }
+      if (prize.rank) { d.rank = prize.rank; text = 'Your rank is now [' + prize.rank + ']!'; }
+      else if (prize.skin && !d.skins.includes(prize.skin)) { d.skins.push(prize.skin); text = SKINS[prize.skin].name + ' unlocked! Wear it in the Shop.'; }
       else { const coins = prize.coins || 300; d.coins += coins; text = '+' + coins + ' coins!'; }
       Save.store();
       out.textContent = text;
@@ -1980,7 +1992,7 @@ const UI = {
     UI.show('<h2>SERVER</h2><p id="count"></p><p id="list"></p>', (Net.role === 'host' ? [['START', () => Net.start(), 'gold']] : []).concat([['LEAVE', UI.multiplayer]]));
     $('count').textContent = 'PLAYERS ' + Net.members.length + '/' + Net.max + (Net.role === 'host' ? '' : ' - waiting for host');
     Net.members.forEach((m, i) => {
-      $('list').appendChild(document.createTextNode(m.name + (i ? '' : ' (HOST)')));
+      $('list').appendChild(document.createTextNode('[' + rankOf(m.rank) + '] ' + m.name + (i ? '' : ' (HOST)')));
       $('list').appendChild(document.createElement('br'));
     });
     $('screen').insertAdjacentHTML('beforeend', '<p>SERVER IP</p><h2>' + Net.code.replace(/[^0-9.]/g, '') + '</h2>');
@@ -2237,7 +2249,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-UI.intro(() => UI.loading(UI.menu));
+UI.intro(() => UI.loading(() => UI.menu()));
 </script>
 <script>
 // Inventory screen, crafting and the place button
@@ -3283,6 +3295,186 @@ const Island = {
     return target.id === 'furnace' ? Island.furnace() : openBlock.call(Life, target);
   };
 }
+</script>
+<script>
+// Ranks, chat, themes, background music and credits
+const RANKS = { PLAYER: '#ffffff', TESTER: '#7dff6b', HELPER: '#6bd5ff', DEV: '#ffd23f' };
+const rankOf = r => Object.prototype.hasOwnProperty.call(RANKS, r) ? r : 'PLAYER';
+FONT['['] = '0E08080808080E';
+FONT[']'] = '0E02020202020E';
+
+// ---- ranks ----
+Object.assign(CODES, { SHEEDEV: { rank: 'DEV' }, SEANPLAY: { rank: 'TESTER' }, RAFAPLAY: { rank: 'TESTER' }, XIANHELP: { rank: 'HELPER' } });
+Save.data.rank = rankOf(Save.data.rank);
+const baseInfo = myInfo;
+myInfo = () => Object.assign(baseInfo(), { rank: rankOf(Save.data.rank) });
+const baseClean = Net.clean;
+Net.clean = function (info) { return Object.assign(baseClean.call(this, info), { rank: rankOf(info.rank) }); };
+
+const baseProfile = UI.profileCard;
+UI.profileCard = () => {
+  baseProfile();
+  const tag = document.createElement('em');
+  tag.className = 'ranktag';
+  tag.textContent = '[' + rankOf(Save.data.rank) + ']';
+  tag.style.color = RANKS[rankOf(Save.data.rank)];
+  $('pname').parentNode.insertBefore(tag, $('pname'));
+};
+
+// ---- chat ----
+let chatDrawn = '';
+UI.chatHud = () => {
+  const inRoom = !!Net.role && Net.members.length > 0;
+  $('chatbtn').classList.toggle('hidden', !inRoom);
+  if (!inRoom) $('chat').classList.add('hidden');
+  const open = !$('chat').classList.contains('hidden');
+  $('quick').classList.toggle('hidden', !open);
+  // old messages fade away unless the chat is open
+  const shown = inRoom ? Net.messages.filter(m => open || Date.now() - m.at < 8000) : [];
+  const key = shown.map(m => m.rank + m.name + m.text + m.at).join('|');
+  if (key === chatDrawn) return;
+  chatDrawn = key;
+  $('chatlog').textContent = '';
+  for (const m of shown) {
+    const line = document.createElement('div'), tag = document.createElement('b');
+    tag.textContent = '[' + rankOf(m.rank) + '] ';
+    tag.style.color = RANKS[rankOf(m.rank)];
+    line.append(tag, m.name + ': ' + m.text);
+    $('chatlog').appendChild(line);
+  }
+};
+// the lobby has no game loop call of its own, so keep the chat fresh here
+setInterval(() => UI.chatHud(), 300);
+for (const text of ['HI!', 'HELP ME!', 'COME HERE', 'GG']) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = text;
+  b.onclick = () => { Net.say(text); $('chat').classList.add('hidden'); };
+  $('quick').appendChild(b);
+}
+
+// ---- themes ----
+const LOOKS = {
+  DEFAULT: ['#140c1ccc', '#3b2d5c', '#c27a1a'],
+  OCEAN: ['#06263fdd', '#14679a', '#e09b2d'],
+  FOREST: ['#0c2414dd', '#2f6b3a', '#b9761f'],
+  SUNSET: ['#3a1020dd', '#9a3050', '#e8781a'],
+  CANDY: ['#3a1440dd', '#9b3fa8', '#e0508f']
+};
+const Theme = {
+  key: 'lightning-alley-theme',
+  photo() { try { return localStorage.getItem(this.key) || ''; } catch (e) { return ''; } },
+  apply() {
+    let tag = $('themecss');
+    if (!tag) { tag = document.createElement('style'); tag.id = 'themecss'; document.head.appendChild(tag); }
+    const [back, button, gold] = LOOKS[Save.data.theme] || LOOKS.DEFAULT;
+    const photo = Save.data.theme === 'PHOTO' ? this.photo() : '';
+    tag.textContent = '#screen{background:' + (photo ? 'linear-gradient(#0007,#0007),url("' + photo + '") center/cover' : back) + '}' +
+      '#screen.intro{background:#000}.menu,.icon{background:' + button + '}.menu.gold{background:' + gold + '}';
+  },
+  // shrink the picture so it fits in the game's storage
+  use(file, done) {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 960 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      try { localStorage.setItem(this.key, c.toDataURL('image/jpeg', .75)); } catch (e) { done(false); return; }
+      Save.data.theme = 'PHOTO';
+      Save.store();
+      this.apply();
+      done(true);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); done(false); };
+    img.src = url;
+  }
+};
+UI.themes = note => {
+  const pick = name => () => { Save.data.theme = name; Save.store(); Theme.apply(); UI.themes(); };
+  const mark = name => (Save.data.theme || 'DEFAULT') === name ? ' ✔' : '';
+  const list = Object.keys(LOOKS).map(name => [name + mark(name), pick(name)]);
+  if (Theme.photo()) list.push(['MY PHOTO' + mark('PHOTO'), pick('PHOTO')]);
+  list.push(['CHOOSE FROM GALLERY', () => $('photo').click(), 'gold'], ['BACK', UI.settings]);
+  UI.show('<h2>CHANGE THEME</h2><p id="themenote"></p><input id="photo" type="file" accept="image/*" class="hidden">', list);
+  $('themenote').textContent = typeof note === 'string' ? note : 'Themes change the menu screens.';
+  $('photo').onchange = () => {
+    const file = $('photo').files[0];
+    if (file) Theme.use(file, ok => UI.themes(ok ? 'Your photo is now the background!' : 'That picture could not be used.'));
+  };
+};
+
+// ---- background music (an original tune made by the game itself) ----
+const Music = {
+  step: 0, next: 0,
+  // eighth notes as semitones above A3; null is a rest
+  day: [3, 7, 10, 7, 12, 10, 7, null, 5, 8, 12, 8, 15, 12, 8, null, 7, 10, 14, 10, 15, 14, 10, 7, 5, 8, 7, 5, 3, null, 2, null],
+  night: [0, null, 3, null, 7, null, 3, null, -2, null, 2, null, 5, null, 2, null, -4, null, 0, null, 3, null, 7, null, -5, null, -1, null, 2, null, -1, null],
+  bass: { day: [3, 5, 7, 2], night: [0, -2, -4, -5] },
+  note(n, at, len, type, volume) {
+    const o = Sfx.ctx.createOscillator(), g = Sfx.ctx.createGain();
+    o.type = type;
+    o.frequency.value = 220 * Math.pow(2, n / 12);
+    g.gain.setValueAtTime(volume, at);
+    g.gain.exponentialRampToValueAtTime(.001, at + len);
+    o.connect(g).connect(Sfx.ctx.destination);
+    o.start(at);
+    o.stop(at + len);
+  },
+  tick() {
+    const c = Sfx.ctx;
+    if (!c || c.state !== 'running' || !Save.data.music || document.hidden) return;
+    const dark = !!Game.level && Game.mode === 'world' && Worlds.isNight(Game.clock);
+    const gap = dark ? .3 : .22;
+    if (this.next < c.currentTime) this.next = c.currentTime + .05;
+    while (this.next < c.currentTime + .4) {
+      const i = this.step % 32, song = dark ? this.night : this.day;
+      if (song[i] !== null) this.note(song[i] + 12, this.next, gap * 1.6, 'square', .014);
+      if (i % 4 === 0) this.note(this.bass[dark ? 'night' : 'day'][i >> 3] - 12, this.next, gap * 3.5, 'triangle', .05);
+      this.step++;
+      this.next += gap;
+    }
+  }
+};
+if (typeof Save.data.music !== 'boolean') Save.data.music = true;
+setInterval(() => Music.tick(), 100);
+addEventListener('pointerdown', () => Sfx.unlock());
+document.addEventListener('visibilitychange', () => { if (Sfx.ctx) document.hidden ? Sfx.ctx.suspend() : Sfx.ctx.resume(); });
+
+// ---- credits ----
+UI.credits = back => {
+  UI.show('<h2>CREDITS</h2><div class="box credits"><b>ALLEYSPARK GAMES</b><p>Lightning Alley</p>' +
+    '<b>DEVELOPER</b><p>SHEE</p><b>PLAY TESTERS</b><p>SEAN<br>RAFAEL</p><b>HELPER</b><p>XIAN</p></div><p>Thank you for playing!</p>',
+    [['BACK', typeof back === 'function' ? back : UI.menu, 'gold']]);
+};
+
+// ---- new buttons in the main menu and settings ----
+const baseMenu = UI.menu;
+UI.menu = () => {
+  baseMenu();
+  const b = document.createElement('button');
+  b.className = 'menu';
+  b.textContent = 'CREDITS';
+  b.onclick = () => { Sfx.unlock(); Sfx.play('coin'); UI.credits(); };
+  const shop = [...$('screen').querySelectorAll('button.menu')].pop();
+  shop.after(b);
+};
+const baseSettings = UI.settings;
+UI.settings = () => {
+  baseSettings();
+  const last = $('screen').lastElementChild;
+  const add = (label, fn) => {
+    const b = document.createElement('button');
+    b.className = 'menu';
+    b.textContent = label;
+    b.onclick = () => { Sfx.unlock(); Sfx.play('coin'); fn(b); };
+    last.before(b);
+  };
+  add('MUSIC: ' + (Save.data.music ? 'ON' : 'OFF'), b => { Save.data.music = !Save.data.music; Save.store(); b.textContent = 'MUSIC: ' + (Save.data.music ? 'ON' : 'OFF'); });
+  add('CHANGE THEME', () => UI.themes());
+  add('CREDITS', () => UI.credits(UI.settings));
+};
+Theme.apply();
 </script>
 </body>
 </html>
