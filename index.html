@@ -5443,5 +5443,38 @@ document.head.appendChild(el('style', '', `
 #minimap.online{top:34px}#minimap.small{width:40px;height:10px}#minimap.hidden{display:none}
 `));
 </script>
+
+<!-- Lightning Alley: optional local idle dialogue module -->
+<iframe id="idleTalkModule" src="idle-talk.html" title="Idle dialogue module" hidden aria-hidden="true"></iframe>
+<script>
+(() => {
+  const frame = document.getElementById("idleTalkModule");
+  let module = null, last = performance.now();
+  function connect() {
+    try { module = frame.contentWindow.IdleTalk || null; } catch (_) { module = null; }
+  }
+  frame.addEventListener("load", connect);
+  connect();
+  const originalDraw = Game.draw;
+  Game.draw = function(time) {
+    originalDraw.call(this, time);
+    const now = performance.now(), dt = (now - last) / 1000;
+    last = now;
+    if (!module) return;
+    const p = this.p;
+    const active = !!(this.running && this.level && p &&
+      document.getElementById("screen").classList.contains("hidden") &&
+      !document.hidden && !Object.values(keys).some(Boolean) &&
+      Math.abs(p.vx || 0) < 1 && Math.abs(p.vy || 0) < 1);
+    module.update(dt, active, this.mode === "world", !!(p && p.hp <= 2));
+    if (active) {
+      const x = p.x + p.w / 2 - Math.round(this.cam || 0);
+      const y = p.y + OY - (this.mode === "world" ? (this.camY || 0) : 0);
+      module.draw(g, x, y, cv.width);
+    }
+  };
+})();
+</script>
+
 </body>
 </html>

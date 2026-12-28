@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Lightning Alley - Idle Talk</title></head>
+<body>
+<script>
+"use strict";
+// AlleySpark Games - original idle dialogue
+window.IdleTalk = (() => {
+  const lines = {
+    general: ["What a quiet moment.", "I should keep exploring.", "I wonder what is ahead.", "Time for another adventure!", "My gloves are ready.", "There must be more to discover."],
+    world: ["Maybe I should build a little shelter.", "I wonder what is underground.", "I could use some more materials.", "This world is full of surprises."],
+    low: ["I need to find some food.", "I should be more careful.", "I need to recover soon."]
+  };
+  let still = 0, until = 0, next = 4, message = "", last = "";
+  const random = (a, b) => a + Math.random() * (b - a);
+  function reset() { still = 0; until = 0; next = random(4, 7); message = ""; }
+  function update(dt, active, world, low) {
+    if (!active) { reset(); return; }
+    still += Math.min(dt, .1);
+    if (still >= next) {
+      const pool = low ? lines.low : world && Math.random() < .55 ? lines.world : lines.general;
+      const choices = pool.filter(x => x !== last);
+      message = choices[Math.floor(Math.random() * choices.length)] || pool[0];
+      last = message;
+      until = still + 3.5;
+      next = until + random(9, 17);
+    }
+    if (still > until) message = "";
+  }
+  function draw(ctx, x, y, width) {
+    if (!message) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = "6px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const words = message.split(" "), rows = [];
+    let row = "";
+    const max = Math.min(118, width - 12);
+    for (const word of words) {
+      const test = row ? row + " " + word : word;
+      if (row && ctx.measureText(test).width > max - 8) { rows.push(row); row = word; }
+      else row = test;
+    }
+    if (row) rows.push(row);
+    const w = Math.ceil(Math.max(...rows.map(r => ctx.measureText(r).width)) + 8);
+    const h = rows.length * 8 + 5;
+    const left = Math.max(2, Math.min(width - w - 2, Math.round(x - w / 2)));
+    const top = Math.max(2, Math.round(y - h - 5));
+    ctx.fillStyle = "#140c1c"; ctx.fillRect(left - 1, top - 1, w + 2, h + 2);
+    ctx.fillStyle = "#fff4d6"; ctx.fillRect(left, top, w, h);
+    const tail = Math.max(left + 3, Math.min(left + w - 4, Math.round(x)));
+    ctx.fillRect(tail - 2, top + h, 5, 2); ctx.fillRect(tail - 1, top + h + 2, 2, 2);
+    ctx.fillStyle = "#241a31";
+    rows.forEach((r, i) => ctx.fillText(r, left + w / 2, top + 6 + i * 8));
+    ctx.restore();
+  }
+  return { update, draw, reset };
+})();
+</script>
+</body></html>
