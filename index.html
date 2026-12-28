@@ -1954,6 +1954,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['3.4 - Idle talk update', ['Your hero now talks while idle', 'Male or female voice to match your hero']],
       ['3.3 - Camp and critical update', ['Jump with a sword for critical hits', 'Armor sounds', 'Creative hides health and hunger', 'Beds, fishing and a mini map']],
       ['3.2 - Creative and voice update', ['New world list, edit and loading screen', 'Creative mode: flying and item tabs', 'Slash commands', 'Multiplayer voice chat', 'Sword cooldown and SOLID ON/OFF', 'New arrow buttons']],
       ['3.1 - Farm and build update', ['Water and lava now flow', 'Till the soil with a hoe before planting', 'Doors, chests, birch and pine wood', 'Game mode, game rules and data packs', 'Hurt effect and eating sound', 'Player ID']],
@@ -5443,38 +5444,139 @@ document.head.appendChild(el('style', '', `
 #minimap.online{top:34px}#minimap.small{width:40px;height:10px}#minimap.hidden{display:none}
 `));
 </script>
-
-<!-- Lightning Alley: optional local idle dialogue module -->
-<iframe id="idleTalkModule" src="idle-talk.html" title="Idle dialogue module" hidden aria-hidden="true"></iframe>
 <script>
-(() => {
-  const frame = document.getElementById("idleTalkModule");
-  let module = null, last = performance.now();
-  function connect() {
-    try { module = frame.contentWindow.IdleTalk || null; } catch (_) { module = null; }
-  }
-  frame.addEventListener("load", connect);
-  connect();
-  const originalDraw = Game.draw;
-  Game.draw = function(time) {
-    originalDraw.call(this, time);
-    const now = performance.now(), dt = (now - last) / 1000;
-    last = now;
-    if (!module) return;
-    const p = this.p;
-    const active = !!(this.running && this.level && p &&
-      document.getElementById("screen").classList.contains("hidden") &&
-      !document.hidden && !Object.values(keys).some(Boolean) &&
-      Math.abs(p.vx || 0) < 1 && Math.abs(p.vy || 0) < 1);
-    module.update(dt, active, this.mode === "world", !!(p && p.hp <= 2));
-    if (active) {
-      const x = p.x + p.w / 2 - Math.round(this.cam || 0);
-      const y = p.y + OY - (this.mode === "world" ? (this.camY || 0) : 0);
-      module.draw(g, x, y, cv.width);
-    }
-  };
-})();
-</script>
+// Idle talk: the hero speaks while standing still, with a male or female voice to match the chosen hero
+const TALK = {
+  general: `What a quiet moment.|I should keep exploring.|I wonder what is ahead.|Time for another adventure!|My gloves are ready.|There must be more to discover.|Are we going somewhere?|I am ready when you are.|Standing still is not my style.|Hmm, which way should we go?|I like the sound of the wind.|Today feels like a lucky day.|My boots are getting comfortable.|I could run for miles.|Let us make something great.|Did you hear that?|I think I saw something shiny.|Every hero needs a little break.|Stretch, breathe, and go.|I wonder who built this place.|Somewhere out there is treasure.|I should practice my jump.|Watch my dash roll next time.|Lightning never waits too long.|This alley has many secrets.|I am counting the clouds.|One cloud looks like a chicken.|I promise I am not sleeping.|Just thinking about snacks.|What should we build next?|A good plan starts with one step.|I feel stronger already.|No challenge is too big today.|I hope my friends are doing well.|Adventure is better with friends.|Sean would love this place.|Rafael would test everything here.|Xian would know what to do.|SHEE really made a big world.|I wonder if fish can jump higher than me.|Do trees ever get tired?|I once tried counting every block.|I lost count at twelve.|Left or right? Both sound fun.|My cape would look great. I need a cape.|I should check my bag.|A tidy bag is a happy bag.|Coins do not collect themselves.|The shop might have something nice.|Maybe a new skin would suit me.|I am still the hero, right?|Tap a button whenever you like.|I can wait. Maybe.|Waiting builds character.|This is my thinking pose.|I call this move, doing nothing.|The road ahead looks interesting.|Courage first, snacks second.|Snacks first, courage second.|I have a good feeling about this.|My friends call me SHEE's champion.|I should name my sword.|Is it just me, or is it quiet?|One more quest, then a nap.|Let us try the other road.|I can feel the lightning in my boots.|High five! Oh, no hands free.|The best stories start like this.`,
+  world: `Maybe I should build a little shelter.|I wonder what is underground.|I could use some more materials.|This world is full of surprises.|A house with a blue roof sounds nice.|I should plant some seeds.|The farm needs a little love.|Do not forget to till the soil.|A chest would keep our loot safe.|I should craft a better pickaxe.|Wood is always useful.|Oak, birch, or pine? I like them all.|Torches make everything cozy.|A door would keep the monsters out.|I want to see the far shore.|A boat ride sounds relaxing.|The mountains are calling me.|I wonder how deep we can dig.|There might be diamonds below.|Crystals shine deep in the dark.|Obsidian is tough stuff.|Water and lava do not get along.|The village looks peaceful.|The animals seem happy today.|That sheep gave me a funny look.|The chickens are very busy.|A fishing trip would be nice.|I could sleep in a warm bed.|The forest smells fresh.|I should mark my way home.|The mini map is really handy.|Those standing stones look ancient.|What if we built a tower?|A bridge would look great here.|Let us decorate the base.|Flowers make any home better.|I should keep food in my hotbar.|An anvil could make my sword sharper.|The furnace is waiting for ore.|Iron first, then something shinier.|I wonder where the next treasure is.|This would be a fine place to camp.|Every block has a purpose.|Digging straight down is risky.|Home is where the crafting table is.|I want a garden next to my house.|We could use a bigger chest.|Stone walls would look strong.|Maybe the pigs want a fence.|I should visit the town again.`,
+  day: `The sun feels warm.|A bright morning for mining.|Perfect weather for farming.|No monsters in the sunlight, I hope.|Let us finish our work before dark.|The sky looks beautiful today.|Daytime is building time.|The birds are up early.|I can see for miles.|A sunny day and a full backpack.|This light makes the grass glow.|We still have time to explore.|A fine morning to chop wood.|Breakfast first, then adventure.|The clouds are taking it slow.`,
+  night: `It is getting dark.|I should stay near the light.|Did something move over there?|The moon is watching us.|Night brings the monsters.|Keep your sword close.|I could really use a torch.|A bed sounds very good right now.|I heard a growl. It was not my stomach.|Stars make the night less scary.|Stay alert out here.|Morning cannot come soon enough.|The shadows look longer tonight.|I am not afraid. Not very.|Watch your back.|Let us get inside soon.|Fighting at night takes courage.|The monsters are bold after sunset.|I saw two eyes. Or two stars.|Keep the door closed tonight.|The night is long but we are ready.`,
+  cave: `It echoes down here.|Hello? Hello, hello.|Watch out for lava.|I need more torches.|These rocks look promising.|I smell treasure.|Do not dig under your own feet.|The dark hides many things.|A little light goes a long way.|I hope the ceiling stays up.|Coal is a good find.|Which tunnel did we come from?|Something dripped on my head.|Deep places keep the best secrets.|My pickaxe is singing.|I hear water behind the wall.|Gold likes to hide down here.`,
+  water: `The water looks cool.|I wonder how deep it is.|A fish just winked at me.|Nice spot for fishing.|I hope my boat does not leak.|I should not swim too long.|The waves are calming.|There may be an island over there.|Splash! That was fun.|Holding my breath is not a hobby.|The reflection looks like a hero.|Maybe today we catch a big one.`,
+  low: `I need to find some food.|I should be more careful.|I need to recover soon.|That one really hurt.|My hearts are running low.|A snack would help right now.|Let us avoid trouble for a moment.|I am seeing stars.|Time for a safe retreat.|I have had better days.|Rest first, fight later.|Somebody pack a bandage.`,
+  hungry: `My stomach is grumbling.|Is it lunch time yet?|I could eat a whole loaf.|Bread sounds wonderful.|An apple would be perfect.|Cooked food would hit the spot.|I cannot adventure on an empty stomach.|Feed the hero, please.|Even that wheat looks tasty.|Snack break, anyone?`,
+  creative: `Unlimited blocks, unlimited ideas.|Let us build something huge.|I can fly. Look at me!|No hunger, no worries.|What will we create today?|A castle in the sky, maybe?|The only limit is imagination.|Time to design a masterpiece.|Every item is mine to try.|Commands make me feel powerful.|Let us paint the world with blocks.|From up here everything looks tiny.`
+};
+for (const key in TALK) TALK[key] = TALK[key].split('|');
 
+const Talk = {
+  on: () => Save.data.idleTalk !== false,
+  voiced: () => Save.data.talkVoice !== false && Save.data.sound && !(typeof Voice !== 'undefined' && Voice.on),
+  still: 0, until: 0, next: 5, at: 0, text: '', said: [], spoken: 0,
+  pool() {
+    const p = Game.p;
+    if (Game.mode !== 'world') return p.hp <= 2 ? TALK.low : TALK.general;
+    const creative = Rules.creative(), col = Math.floor((p.x + p.w / 2) / TS), row = Math.floor((p.y + p.h - GY) / TS);
+    if (!creative && p.hp <= 2) return TALK.low;
+    if (!creative && p.food !== undefined && p.food <= 6) return TALK.hungry;
+    // most lines match where the hero is right now
+    if (Math.random() < .6) {
+      if (row >= 4) return TALK.cave;
+      if ([-2, -1, 1, 2].some(d => Terrain.at(col + d, 0) === 8)) return TALK.water;
+      if (creative) return TALK.creative;
+      return Worlds.isNight(Game.clock) ? TALK.night : TALK.day;
+    }
+    return Math.random() < .5 ? TALK.world : TALK.general;
+  },
+  pick() {
+    const pool = this.pool(), fresh = pool.filter(l => !this.said.includes(l)), list = fresh.length ? fresh : pool;
+    const line = list[Math.floor(Math.random() * list.length)];
+    this.said.push(line);
+    if (this.said.length > 40) this.said.shift();
+    return line;
+  },
+  // the APK uses Android's voice, browsers use their own, and there is a beep voice if neither works
+  speak(text) {
+    const girl = Save.data.gender === 'girl', pitch = girl ? 1.45 : .7;
+    this.spoken++;
+    const app = window.AndroidTTS;
+    if (app && app.ready()) return app.speak(text, pitch);
+    const synth = window.speechSynthesis, voices = synth ? synth.getVoices().filter(v => /^en/i.test(v.lang)) : [];
+    if (voices.length) {
+      const say = new SpeechSynthesisUtterance(text);
+      const named = girl ? /female|zira|samantha|susan|karen|victoria/i : /(^|[^e])male|david|daniel|alex|mark|george/i;
+      say.voice = voices.find(v => named.test(v.name)) || voices[0];
+      say.lang = say.voice.lang;
+      say.pitch = pitch;
+      synth.speak(say);
+      return;
+    }
+    this.babble(text, girl);
+  },
+  babble(text, girl) {
+    const base = girl ? 520 : 190;
+    [...text.replace(/[^a-z]/gi, '')].slice(0, 26).forEach((c, i) => {
+      if (i % 2) return;
+      const f = base * (1 + (c.charCodeAt(0) % 7) / 14);
+      tone(f, f * .85, .07, 'square', .05, i * .04);
+    });
+  },
+  hush() {
+    if (window.AndroidTTS) window.AndroidTTS.stop();
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  },
+  quiet() {
+    if (this.text) this.hush();
+    this.still = 0; this.next = 5; this.text = ''; this.until = 0;
+    bubble.classList.add('hidden');
+  },
+  step() {
+    const now = performance.now(), dt = Math.min(.1, (now - this.at) / 1000), p = Game.p;
+    this.at = now;
+    const idle = this.on() && Game.running && Game.level && p && !(p.dead > 0) && !document.hidden && $('screen').classList.contains('hidden') &&
+      !['L', 'R', 'J', 'S', 'P', 'D'].some(k => p.keys[k]) && Math.abs(p.vx || 0) < 1;
+    if (!idle) return this.quiet();
+    this.still += dt;
+    if (!this.text && this.still >= this.next) {
+      this.text = this.pick();
+      this.until = this.still + 2.5 + this.text.length * .05;
+      bubble.textContent = this.text;
+      if (this.voiced()) this.speak(this.text);
+    } else if (this.text && this.still >= this.until) {
+      this.text = '';
+      this.next = this.still + 7 + Math.random() * 7;
+    }
+    bubble.classList.toggle('hidden', !this.text);
+    if (!this.text) return;
+    // keep the bubble above the hero's head
+    const box = cv.getBoundingClientRect(), scale = box.width / cv.width, half = bubble.offsetWidth / 2;
+    const x = box.left + (p.x + p.w / 2 - Math.round(Game.cam || 0)) * scale;
+    const y = box.top + (p.y + OY - (Game.mode === 'world' ? Game.camY || 0 : 0) - 7) * scale;
+    bubble.style.left = Math.max(half + 4, Math.min(innerWidth - half - 4, x)) + 'px';
+    bubble.style.top = Math.max(bubble.offsetHeight + 4, y) + 'px';
+  }
+};
+const bubble = document.createElement('div');
+bubble.id = 'bubble';
+bubble.className = 'hidden';
+document.body.appendChild(bubble);
+if (window.speechSynthesis) window.speechSynthesis.getVoices();
+const hudForTalk = UI.hud;
+UI.hud = () => { hudForTalk(); Talk.step(); };
+const drawForTalk = Game.draw;
+Game.draw = function (time) {
+  drawForTalk.call(this, time);
+  // menus stop the hud, so the bubble is put away here too
+  if (Talk.text && (!this.running || !$('screen').classList.contains('hidden'))) Talk.quiet();
+};
+
+const settingsForTalk = UI.settings;
+UI.settings = () => {
+  settingsForTalk();
+  const last = $('screen').lastElementChild;
+  for (const [key, label] of [['idleTalk', 'IDLE TALK'], ['talkVoice', 'TALK VOICE']]) {
+    const b = document.createElement('button'), name = () => label + ': ' + (Save.data[key] === false ? 'OFF' : 'ON');
+    b.className = 'menu';
+    b.textContent = name();
+    b.onclick = () => { Sfx.play('coin'); Save.data[key] = Save.data[key] === false; Save.store(); Talk.hush(); b.textContent = name(); };
+    $('screen').insertBefore(b, last);
+  }
+};
+document.head.appendChild(el('style', '', `
+#bubble{position:fixed;transform:translate(-50%,-100%);max-width:200px;width:max-content;padding:5px 8px;border:2px solid #140c1c;border-radius:6px;background:#fff4d6;color:#241a31;font:bold 11px/1.3 sans-serif;text-align:center;pointer-events:none}
+#bubble::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#140c1c;border-bottom:0;border-top-width:6px}
+#bubble.hidden{display:none}
+`));
+</script>
 </body>
 </html>
