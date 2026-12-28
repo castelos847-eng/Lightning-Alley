@@ -727,7 +727,7 @@ Game.loadArea = function () {
     if (Net.role !== 'client') this.edits = Object.assign({}, Save.data.liquid);
     if (Net.role !== 'client') this.dug = new Set((Save.data.dug || []).filter(k => typeof k === 'string'));
     // your own world keeps the blocks you placed
-    if (Net.role !== 'client') this.blocks = (Save.data.blocks || []).filter(b => b && ITEMS[b.id] && isFinite(b.x) && isFinite(b.y)).slice(0, 300).map(b => ({ x: b.x, y: b.y, id: b.id, hp: isSoft(b.id) ? 1 : 3, t: b.t }));
+    if (Net.role !== 'client') this.blocks = (Save.data.blocks || []).filter(b => b && ITEMS[b.id] && isFinite(b.x) && isFinite(b.y)).slice(0, 300).map(b => ({ x: b.x, y: b.y, id: b.id, hp: isSoft(b.id) ? 1 : 3, t: b.t, ghost: !!b.ghost }));
   } else if (this.mode === 'stage') {
     const s = STAGES[this.index];
     this.level = s;
@@ -760,12 +760,12 @@ Game.loadArea = function () {
 
 // Placed blocks can be stood on
 Game.rebuild = function () {
-  this.solids = this.base.concat(this.blocks.filter(b => !isSoft(b.id)).map(b => ({ x: b.x, y: b.y, w: 16 })));
+  this.solids = this.base.concat(this.blocks.filter(b => !isSoft(b.id) && !b.ghost).map(b => ({ x: b.x, y: b.y, w: 16 })));
 };
 Game.blocksChanged = function () {
   this.blockVer++;
   this.rebuild();
-  if (Net.role !== 'client') { Save.data.blocks = this.blocks.map(({ x, y, id, t }) => ({ x, y, id, t })); Save.store(); }
+  if (Net.role !== 'client') { Save.data.blocks = this.blocks.map(({ x, y, id, t, ghost }) => ({ x, y, id, t, ghost })); Save.store(); }
 };
 Game.tilesChanged = function () {
   this.dugVer++;
@@ -952,7 +952,7 @@ Game.movePlayer = function (p, dt) {
       if (this.mode === 'world') Life.punch(p, box);
       for (const e of this.enemies) if (overlap(box, e)) {
         e.by = this.players.indexOf(p);
-        e.hp -= 1 + p.info.power + (this.mode === 'world' ? swordLevel(p) : 0);
+        e.hp -= (1 + p.info.power + (this.mode === 'world' ? swordLevel(p) : 0)) * (p.charge || 1);
         e.hit = .25; e.vx = p.dir * (e.type === 'boss' ? 30 : 120); e.vy = e.type === 'boss' ? e.vy : -90;
         this.burst(e.x + e.w / 2, e.y + e.h / 2, '#ffd23f', 6); this.shake = .08;
       }
@@ -1247,9 +1247,11 @@ Game.draw = function (time) {
       if (b.x < cam - 16 || b.x > cam + VW) continue;
       if (/crop$/.test(b.id)) { Island.crop(b); continue; }
       if (b.id === 'torch') rect(b.x + 7 + Math.round(Math.sin(time * 14 + b.x)), b.y + 1, 2, 2, '#ffd23f');
+      g.globalAlpha = b.ghost ? .55 : 1;
       if (!cache['item' + b.id]) cache['item' + b.id] = makeSprite(ITEMS[b.id].art, ITEMS[b.id].pal);
       g.drawImage(cache['item' + b.id], b.x, b.y, 16, 16);
       for (let i = 0; i < 3 - (b.hp === undefined ? 3 : b.hp); i++) rect(b.x + 4 + i * 4, b.y + 4 + i * 3, 2, 6, '#1a1020');
+      g.globalAlpha = 1;
     }
   }
   const gx = L.len - 24;
@@ -1423,7 +1425,7 @@ const Terrain = {
   ground(c, r) { const t = this.at(c, r); return t && !LIQUID(t) ? t : 0; },
   solid(c, r) {
     if (this.ground(c, r)) return true;
-    return Game.blocks.some(b => !isSoft(b.id) && b.x === c * TS && b.y === GY + r * TS);
+    return Game.blocks.some(b => !isSoft(b.id) && !b.ghost && b.x === c * TS && b.y === GY + r * TS);
   },
   hits(o) {
     for (let c = colOf(o.x); c <= colOf(o.x + o.w - .01); c++) {
@@ -1765,7 +1767,7 @@ const Net = {
     this.clock += dt;
     if (!Game.running || this.clock < .05) return;
     this.clock = 0;
-    const players = Game.players.map(({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, tools, food, air }) => ({ food, air, x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, gear: tools.gear, held: Game.players.find(o => o.tools === tools).held }));
+    const players = Game.players.map(({ x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, tools, food, air, gm, flying }) => ({ gm, flying, food, air, x, y, vx, vy, mine, dir, atk, inv, ground, hp, dead, dash, gear: tools.gear, held: Game.players.find(o => o.tools === tools).held }));
     if (!this.conns.length) return;
     const msg = { t: 'state', room: Game.room, players, enemies: Game.enemies, earned: Game.earned, time: Game.time, crops: Game.crops, trees: Game.trees, animals: Game.animals, clock: Game.clock, seed: Game.seed, raid: Game.raidDay, diff: Game.diff, drops: Game.drops, chests: Game.chests, treasures: Game.treasures, rules: Game.rules };
     const storeKey = Game.storeVer + ':' + this.conns.length;
@@ -1951,6 +1953,7 @@ const UI = {
   },
   news() {
     const updates = [
+      ['3.2 - Creative and voice update', ['New world list, edit and loading screen', 'Creative mode: flying and item tabs', 'Slash commands', 'Multiplayer voice chat', 'Sword cooldown and SOLID ON/OFF', 'New arrow buttons']],
       ['3.1 - Farm and build update', ['Water and lava now flow', 'Till the soil with a hoe before planting', 'Doors, chests, birch and pine wood', 'Game mode, game rules and data packs', 'Hurt effect and eating sound', 'Player ID']],
       ['3.0 - Nature update', ['Ancient standing stones around the map', 'New trees, bushes, flowers and clouds', 'Spark Ninja outfit', 'Hearts, food and armor above the hotbar', 'Wooden menu design', 'A map twice as big: the Far Shore']],
       ['2.9 - Survival update', ['Hunger, drops and drowning on Hard', 'Host can change the difficulty', 'A new treasure every 30 seconds', 'New Crafting Table screen', 'Gold, crystal and obsidian gear, new weapons and food', 'Build where the cursor points']],
@@ -2466,10 +2469,12 @@ const Bag = {
       const b = this.slot($(i < 9 ? 'hotbar' : 'items'), () => this.tap(i), (i === this.picked ? 'picked' : '') + (i === d.hand && s ? ' hand' : ''));
       if (s) this.icon(b, s.id, s.n);
     });
+    root.classList.toggle('withbook', this.book);
     if (this.book) {
-      $('items').innerHTML = '';
-      $('items').className = 'book';
-      $('items').insertAdjacentHTML('beforeend', '<p>Tools and armor: tap a placed Crafting Table</p>');
+      const side = document.createElement('div');
+      side.id = 'bookside';
+      root.appendChild(side);
+      side.insertAdjacentHTML('beforeend', '<p>Tools and armor: tap a placed Crafting Table</p>');
       for (const rec of RECIPES.filter(r => !r.bench)) {
         const row = document.createElement('div');
         const cost = Object.entries(rec.need).map(([id, n]) => n + ' ' + ITEMS[id].name).join(' + ');
@@ -2477,7 +2482,7 @@ const Bag = {
         const b = this.slot(row, () => this.craft(rec), 'wide');
         b.textContent = 'CRAFT';
         b.disabled = !this.can(rec);
-        $('items').appendChild(row);
+        side.appendChild(row);
       }
     }
   },
@@ -4168,7 +4173,7 @@ UI.profileCard = () => {
 const DEFAULT_RULES = { mode: 'survival', cycle: true, mobs: true, hunger: true, treasure: true, keep: true };
 const Rules = {
   now() { return Object.assign({}, DEFAULT_RULES, Game.rules); },
-  creative() { return Game.mode === 'world' && this.now().mode === 'creative'; }
+  creative(p = Game.p) { return Game.mode === 'world' && ((p && p.gm) || this.now().mode) === 'creative'; }
 };
 
 // ---- new items ----
@@ -4267,7 +4272,7 @@ const Flow = {
     for (const key of open) {
       if (Terrain.at(...key.split(',').map(Number))) continue;
       const [c, r] = key.split(',').map(Number);
-      if (Game.blocks.some(b => !isSoft(b.id) && b.x === c * TS && b.y === GY + r * TS)) continue;
+      if (Game.blocks.some(b => !isSoft(b.id) && !b.ghost && b.x === c * TS && b.y === GY + r * TS)) continue;
       const above = Terrain.at(c, r - 1);
       if (LIQUID(above)) { fill.push([c, r, above, 0]); continue; }
       for (const side of [c - 1, c + 1]) {
@@ -4387,7 +4392,7 @@ UI.hud = () => {
   const p = Game.p;
   if (lastHp !== null && p.hp < lastHp) { flashUntil = Date.now() + 450; Game.shake = .35; }
   lastHp = p.hp;
-  const drowning = Game.mode === 'world' && p.air !== undefined && p.air <= 1 && p.air < 10 && Rules.now().mode !== 'creative' && Game.diff === 2;
+  const drowning = Game.mode === 'world' && p.air !== undefined && p.air <= 1 && p.air < 10 && !Rules.creative() && Game.diff === 2;
   flash.style.opacity = Math.max(0, (flashUntil - Date.now()) / 450, drowning ? .45 : 0);
   if (drowning && Save.data.shake) Game.shake = .1;
   // without keep inventory, everything falls where you die
@@ -4434,13 +4439,13 @@ Life.eat = (p, id) => {
 
 // ---- creative mode and rules while playing ----
 const hurtBase = Game.hurt;
-Game.hurt = function (p, fromX) { if (!Rules.creative()) hurtBase.call(this, p, fromX); };
+Game.hurt = function (p, fromX) { if (!Rules.creative(p)) hurtBase.call(this, p, fromX); };
 const damageBase = Hunger.damage;
-Hunger.damage = function (p, n) { if (!Rules.creative()) damageBase.call(this, p, n); };
+Hunger.damage = function (p, n) { if (!Rules.creative(p)) damageBase.call(this, p, n); };
 const hungerBase = Hunger.step;
 Hunger.step = function (p, dt) {
-  if (!Rules.now().hunger || Rules.creative()) Object.assign(p, { food: 20, hunger: 0 });
-  if (Rules.creative()) p.air = 10;
+  if (!Rules.now().hunger || Rules.creative(p)) Object.assign(p, { food: 20, hunger: 0 });
+  if (Rules.creative(p)) p.air = 10;
   hungerBase.call(this, p, dt);
 };
 const lifeUse = Life.use;
@@ -4530,6 +4535,678 @@ UI.createWorld = () => {
   };
   draw();
 };
+</script>
+<script>
+// Terraria-style world list, world editor, world generation screen, Creative mode (flying and item tabs),
+// slash commands, attack cooldown, solid/pass-through blocks and new arrow buttons
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const press = (parent, label, fn, cls) => {
+  const b = el('button', cls, label);
+  b.onclick = () => { Sfx.unlock(); Sfx.play('coin'); fn(); };
+  parent.appendChild(b);
+  return b;
+};
+const art = (rows, pal) => makeSprite(rows, pal);
+
+// ---- arrow key buttons ----
+const arrowKey = turn => {
+  const c = el('canvas'), pen = c.getContext('2d');
+  c.width = c.height = 22;
+  box(pen, 1, 0, 20, 22, '#0d0b14'); box(pen, 0, 1, 22, 20, '#0d0b14');
+  box(pen, 1, 1, 20, 20, '#4d5f9e'); box(pen, 1, 1, 20, 2, '#8d97c0'); box(pen, 1, 18, 20, 3, '#3a4a80');
+  box(pen, 3, 3, 16, 15, '#a3acd0'); box(pen, 4, 4, 14, 13, '#6c7db8');
+  pen.translate(11, 10.5); pen.rotate(turn * Math.PI / 2); pen.translate(-11, -10.5);
+  // an arrow pointing up, turned to face the way it moves
+  for (let i = 0; i < 4; i++) box(pen, 10 - i, 6 + i, 2 + i * 2, 1, '#eef0f8');
+  box(pen, 9, 10, 4, 5, '#eef0f8');
+  return c.toDataURL();
+};
+for (const [id, turn] of [['J', 0], ['R', 1], ['S', 2], ['L', 3]]) {
+  const b = $(id);
+  b.textContent = '';
+  b.classList.add('arrow');
+  b.style.backgroundImage = 'url(' + arrowKey(turn) + ')';
+}
+
+// ---- world list ----
+const TRASH = ['....kkkk....', '.kkkkkkkkkk.', '.kaaaaaaaak.', '..kkkkkkkk..', '..kakakaak..', '..kakakaak..', '..kakakaak..', '..kakakaak..', '..kakakaak..', '..kaaaaaak..', '...kkkkkk...', '............'];
+const STAR = ['.....kk.....', '....kaak....', '....kaak....', 'kkkkkaakkkkk', 'kaaaaaaaaaak', '.kaaaaaaaak.', '..kaaaaaak..', '..kaaaaaak..', '.kaaakkaaak.', '.kaak..kaak.', '.kk......kk.', '............'];
+const PENCIL = ['.........kk.', '........krrk', '.......kyrrk', '......kyyyk.', '.....kyyyk..', '....kyyyk...', '...kyyyk....', '..kyyyk.....', '.kwyyk......', '.kwwk.......', '.kkk........', '............'];
+const myHero = () => Life.dressed(Save.data.gender + '_' + Save.data.skin + '_' + animFrame('idle', 0), '0000');
+const timeText = s => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
+const worldRules = w => Object.assign({}, DEFAULT_RULES, w.rules);
+const worldDiff = w => w.diff === undefined ? Save.data.difficulty : w.diff;
+const MAX_WORLDS = 8;
+const cleanName = name => name.replace(/[^A-Za-z0-9 _'!-]/g, '').trim().slice(0, 18);
+
+UI.worlds = () => {
+  Worlds.ensure();
+  UI.show('<div class="blue"><h2 class="ribbon">SELECT WORLD</h2><div id="worldlist"></div><div class="row" id="worldfoot"></div></div>');
+  const list = Worlds.list();
+  for (const w of list.slice().sort((a, b) => !!b.fav - !!a.fav)) {
+    const card = el('div', 'worldrow'), top = el('div', 'row'), face = el('div', 'face'), info = el('div', 'info');
+    const rules = worldRules(w), clock = (w.id === Save.data.current ? Save.data.clock : w.clock) || 0;
+    const hero = el('canvas'); hero.width = 16; hero.height = 17;
+    buildHero(Save.data.skin);
+    hero.getContext('2d').drawImage(myHero(), 0, 0);
+    face.appendChild(hero);
+    info.appendChild(el('b', '', (w.fav ? '★ ' : '') + w.name));
+    const badges = el('div', 'badges');
+    badges.appendChild(el('span', rules.mode, rules.mode.toUpperCase()));
+    badges.appendChild(el('span', '', DIFFS[worldDiff(w)]));
+    badges.appendChild(el('span', '', 'DAY ' + (1 + Math.floor(clock / CYCLE))));
+    badges.appendChild(el('span', '', timeText(w.played || 0)));
+    info.appendChild(badges);
+    top.append(face, info);
+    const actions = el('div', 'row actions');
+    const icon = (rows, pal, label, fn) => { const b = press(actions, '', fn, 'ico'); b.setAttribute('aria-label', label); b.appendChild(art(rows, pal)); };
+    icon(TRASH, { a: '#9fb4ff' }, 'Delete', () => {
+      UI.show('<h2>DELETE WORLD?</h2><p id="delname"></p><p>Its items and buildings will be lost.</p>', [['KEEP IT', UI.worlds, 'gold'], ['DELETE', () => { Worlds.remove(w.id); UI.worlds(); }]]);
+      $('delname').textContent = w.name;
+    });
+    icon(STAR, { a: w.fav ? '#ffd23f' : '#4a4670' }, 'Favorite', () => { w.fav = !w.fav; Save.store(); UI.worlds(); });
+    icon(PENCIL, { r: '#f27a8a', y: '#ffd23f', w: '#f2d3a8' }, 'Edit', () => UI.worldForm(w));
+    press(actions, '▶ PLAY', () => UI.generating('LOADING ' + w.name.toUpperCase(), 900, () => { Worlds.select(w.id); UI.play('world', 0); }), 'play');
+    card.append(top, actions);
+    $('worldlist').appendChild(card);
+  }
+  press($('worldfoot'), '◀ BACK', UI.single, 'blueb');
+  press($('worldfoot'), '+ NEW', () => UI.worldForm(), 'blueb').disabled = list.length >= MAX_WORLDS;
+};
+
+// ---- create or edit a world ----
+const MODE_HINT = { survival: 'Gather, craft and stay alive.', creative: 'Every item, flying, no damage and commands.' };
+RULE_NAMES.keep = 'KEEP INVENTORY';
+UI.worldForm = world => {
+  const form = {
+    name: world ? world.name : '', rules: world ? worldRules(world) : Object.assign({}, DEFAULT_RULES),
+    diff: world ? worldDiff(world) : Save.data.difficulty, packs: {}
+  };
+  let tab = 'GENERAL';
+  const draw = () => {
+    UI.show('<div class="blue"><h2 class="ribbon">' + (world ? 'EDIT WORLD' : 'NEW WORLD') + '</h2><div class="row" id="ftabs"></div><div id="fbody"></div><div class="row" id="ffoot"></div></div>');
+    for (const name of world ? ['GENERAL', 'RULES'] : ['GENERAL', 'RULES', 'DATA PACKS']) press($('ftabs'), name, () => { tab = name; draw(); }, 'tab' + (tab === name ? ' on' : ''));
+    const body = $('fbody'), option = (label, value, change) => {
+      const b = press(body, '', () => { change(); draw(); }, 'field');
+      b.append(el('span', '', label), el('b', String(value).toLowerCase(), value));
+    };
+    if (tab === 'GENERAL') {
+      const input = el('input'); input.id = 'wname'; input.maxLength = 18; input.placeholder = 'New World'; input.autocomplete = 'off'; input.value = form.name;
+      input.oninput = () => { form.name = input.value; };
+      body.appendChild(input);
+      option('GAME MODE:', form.rules.mode.toUpperCase(), () => { form.rules.mode = form.rules.mode === 'survival' ? 'creative' : 'survival'; });
+      option('DIFFICULTY:', DIFFS[form.diff], () => { form.diff = (form.diff + 1) % 3; });
+      body.appendChild(el('p', '', MODE_HINT[form.rules.mode]));
+    } else if (tab === 'RULES') {
+      for (const [key, label] of Object.entries(RULE_NAMES)) option(label + ':', form.rules[key] ? 'ON' : 'OFF', () => { form.rules[key] = !form.rules[key]; });
+    } else {
+      for (const [key, [label]] of Object.entries(PACKS)) option(label + ':', form.packs[key] ? 'ON' : 'OFF', () => { form.packs[key] = !form.packs[key]; });
+    }
+    press($('ffoot'), '◀ BACK', UI.worlds, 'blueb');
+    if (!world) press($('ffoot'), 'RANDOM', () => {
+      const pick = a => a[Math.floor(Math.random() * a.length)];
+      form.name = pick(['Spark', 'Thunder', 'Misty', 'Golden', 'Silent', 'Wild']) + ' ' + pick(['Valley', 'Isles', 'Hills', 'Alley', 'Woods', 'Coast']);
+      form.diff = Math.floor(Math.random() * 3);
+      draw();
+    }, 'blueb');
+    press($('ffoot'), world ? 'SAVE' : '+ CREATE', () => {
+      if (world) {
+        Object.assign(world, { name: cleanName(form.name) || world.name, rules: form.rules, diff: form.diff });
+        if (world.id === Save.data.current) Save.data.difficulty = form.diff;
+        Save.store();
+        UI.worlds();
+        return;
+      }
+      UI.generating('CREATING WORLD', 2600, () => {
+        Worlds.create(form.name);
+        Object.assign(myWorld(), { rules: form.rules, diff: form.diff });
+        Save.data.difficulty = form.diff;
+        for (const key in PACKS) if (form.packs[key]) for (const [id, n] of PACKS[key][1]) Inv.add(id, n);
+        Save.store();
+        UI.play('world', 0);
+      });
+    }, 'blueb');
+  };
+  draw();
+};
+UI.createWorld = () => UI.worldForm();
+
+// ---- world generation screen ----
+const STEPS = ['Raising the hills', 'Carving the caves', 'Filling the lakes', 'Planting the forests', 'Building the town', 'Waking the animals', 'Hiding the treasures', 'Charging the lightning'];
+const TIPS = ['Water meeting lava turns into obsidian.', 'Till the soil with a hoe before planting.', 'Torches keep monsters away.', 'In Creative, tap the wing button to fly.', 'Tap / in a Creative world to see the commands.', 'A boat can take you across the eastern sea.'];
+UI.generating = (title, ms, done) => {
+  UI.show('<div id="gen"><h1>LIGHTNING ALLEY</h1><h2></h2><p id="genstep"></p><div id="genbar"><i></i><b>⚡</b></div><p id="gentip"></p></div>');
+  const root = $('gen'), start = performance.now();
+  root.querySelector('h2').textContent = title;
+  $('gentip').textContent = 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)];
+  const frame = now => {
+    if (!root.isConnected) return;
+    const part = Math.max(0, Math.min(1, (now - start) / ms));
+    root.querySelector('i').style.width = root.querySelector('#genbar b').style.left = part * 100 + '%';
+    $('genstep').textContent = STEPS[Math.min(STEPS.length - 1, Math.floor(part * STEPS.length))] + '...';
+    if (part < 1) requestAnimationFrame(frame); else done();
+  };
+  requestAnimationFrame(frame);
+};
+
+// each world remembers its difficulty and how long it was played
+const areaForDiff = Game.loadArea;
+Game.loadArea = function () {
+  const world = this.mode === 'world' && Net.role !== 'client' && myWorld();
+  if (world && world.diff !== undefined) { Save.data.difficulty = world.diff; this.diff = world.diff; }
+  areaForDiff.call(this);
+};
+const tickForTime = Worlds.tick;
+Worlds.tick = function (dt) {
+  tickForTime.call(this, dt);
+  const world = Game.mode === 'world' && Net.role !== 'client' && myWorld();
+  if (world) { world.played = (world.played || 0) + dt; world.diff = Save.data.difficulty; }
+};
+
+// ---- flying ----
+const canFly = p => Rules.creative(p);
+const Fly = {
+  set(p, on) { p.flying = on && canFly(p); if (p.flying) p.vy = 0; },
+  toggle() {
+    if (Net.role === 'client' && Game.online) Net.host.send({ t: 'fly', on: !Game.p.flying });
+    else this.set(Game.p, !Game.p.flying);
+  }
+};
+const bodyForFly = Game.body;
+Game.body = function (o, dt) {
+  // cancel out gravity and steer with the up and down buttons
+  if (o.flying && this.mode === 'world') o.vy = (o.keys.J ? -130 : o.flyDown ? 130 : 0) - 700 * dt;
+  return bodyForFly.call(this, o, dt);
+};
+
+// ---- sword cooldown and flying while moving ----
+const SWING = .65;
+const moveBase = Game.movePlayer;
+Game.movePlayer = function (p, dt) {
+  if (p === this.p && Net.role !== 'client') p.ghost = Save.data.solid === false;
+  if (p.flying && !canFly(p)) p.flying = false;
+  if (p.keys.P === 1 && p.cool <= 0) {
+    const sword = this.mode === 'world' && swordLevel(p) > 0 && Save.data.cooldown !== false;
+    // a swing before the sword is ready hits much weaker
+    p.charge = sword ? .2 + .8 * Math.min(1, Math.max(0, this.time - (p.swung === undefined ? -9 : p.swung)) / SWING) ** 2 : 1;
+    p.swung = this.time;
+  }
+  const down = p.keys.S;
+  p.flyDown = p.flying && down;
+  if (p.flying) p.keys.S = 0;
+  moveBase.call(this, p, dt);
+  if (p.flying) { p.keys.S = down; p.jumps = 0; if (p.ground && down) p.flying = false; }
+};
+const startForSwing = Game.start;
+Game.start = function (...args) { startForSwing.apply(this, args); for (const p of this.players) Object.assign(p, { swung: undefined, flying: false, gm: undefined }); };
+
+// ---- blocks you can walk through ----
+const canGhost = id => ITEMS[id] && ITEMS[id].block && !/^(torch|door|dooropen|storage|table|anvil|furnace)$/.test(id);
+const placeBase = Game.place;
+Game.place = function (p, id, at) {
+  const before = this.blocks.length, ok = placeBase.call(this, p, id, at);
+  if (ok && p.ghost && canGhost(id) && this.blocks.length > before) { this.blocks[this.blocks.length - 1].ghost = true; this.blocksChanged(); }
+  return ok;
+};
+
+// ---- extra buttons while playing ----
+const WING = ['............', 'kk..........', 'kwkk........', '.kwwkk......', '.kwwwwkk....', '..kwwwwwkk..', '..kwwkwwwwk.', '...kwk.kwwk.', '...kk...kwk.', '.........kk.', '............', '............'];
+const extra = (id, fn) => { const b = el('button', 'hidden'); b.id = id; b.onclick = () => { Sfx.unlock(); fn(); }; $('pad').appendChild(b); return b; };
+const flyButton = extra('flybtn', () => Fly.toggle());
+flyButton.appendChild(art(WING, { w: '#eef0f8' }));
+flyButton.setAttribute('aria-label', 'Fly');
+const solidButton = extra('solidbtn', () => {
+  Save.data.solid = Save.data.solid === false;
+  Save.store();
+  if (Net.role === 'client' && Game.online) Net.host.send({ t: 'ghost', on: Save.data.solid === false });
+});
+const cmdButton = extra('cmdbtn', () => Commands.open());
+cmdButton.textContent = '/';
+cmdButton.setAttribute('aria-label', 'Commands');
+const chargeBar = el('div', 'hidden'); chargeBar.id = 'charge'; chargeBar.appendChild(el('i')); document.body.appendChild(chargeBar);
+let swungAt = 0, wasSwinging = false;
+const hudExtra = UI.hud;
+UI.hud = () => {
+  hudExtra();
+  const playing = Game.level && Game.p && $('screen').classList.contains('hidden'), world = !!playing && Game.mode === 'world', p = Game.p;
+  flyButton.classList.toggle('hidden', !(world && Rules.creative()));
+  flyButton.classList.toggle('on', !!(world && p.flying));
+  cmdButton.classList.toggle('hidden', !(world && Commands.allowed()));
+  const item = world && Inv.hand(), ghostable = !!item && canGhost(item.id);
+  solidButton.classList.toggle('hidden', !ghostable);
+  if (ghostable) solidButton.textContent = 'SOLID: ' + (Save.data.solid === false ? 'OFF' : 'ON');
+  if (world && p.atk > 0 && !wasSwinging) swungAt = Date.now();
+  wasSwinging = world && p.atk > 0;
+  const charge = (Date.now() - swungAt) / (SWING * 1000);
+  const show = world && charge < 1 && Save.data.cooldown !== false && swordLevel(p) > 0;
+  chargeBar.classList.toggle('hidden', !show);
+  if (show) chargeBar.firstChild.style.width = charge * 100 + '%';
+};
+const settingsForCooldown = UI.settings;
+UI.settings = () => {
+  settingsForCooldown();
+  const last = $('screen').lastElementChild;
+  const b = el('button', 'menu', 'SWORD COOLDOWN: ' + (Save.data.cooldown === false ? 'OFF' : 'ON'));
+  b.onclick = () => { Sfx.play('coin'); Save.data.cooldown = Save.data.cooldown === false; Save.store(); b.textContent = 'SWORD COOLDOWN: ' + (Save.data.cooldown === false ? 'OFF' : 'ON'); };
+  $('screen').insertBefore(b, last);
+};
+
+// ---- creative mode is quick to mine ----
+const digBase = Terrain.dig;
+Terrain.dig = function (p, c, r) {
+  if (!Rules.creative(p)) return digBase.call(this, p, c, r);
+  const tools = p.tools, digging = p.digging, key = c + ',' + r;
+  p.tools = Object.assign({}, tools, { pick: 6 });
+  p.digging = true;
+  if (TILES[this.at(c, r)]) Game.cracks[key] = 999;
+  digBase.call(this, p, c, r);
+  Object.assign(p, { tools, digging });
+};
+
+// ---- creative inventory with tabs ----
+const kindOf = (id, d) => {
+  if (d.slot) return 'ARMOR';
+  if (d.power || /sword|staff/.test(id)) return 'WEAPONS';
+  if (d.pick || d.chop || d.shovel || d.hoe || /bucket|boat/.test(id)) return 'TOOLS';
+  if (d.food) return 'FOOD';
+  if (/log|seed|leaves|sapling|sand|dirt|stone|grass|obsidian|lava|water/.test(id) || d.plant) return 'NATURE';
+  return d.block ? 'BLOCKS' : 'ITEMS';
+};
+const TABS_TOP = [['BLOCKS', 'planks'], ['NATURE', 'seeds'], ['TOOLS', 'ipick'], ['WEAPONS', 'isword']];
+const TABS_LOW = [['ARMOR', 'ichest'], ['FOOD', 'apple'], ['ITEMS', 'coal'], ['ALL', 'storage']];
+let creativeTab = 'BLOCKS';
+// puts an item in the hotbar and holds it
+const pickItem = (id, n) => {
+  const slots = Inv.clean();
+  let i = slots.findIndex((s, k) => k < 9 && s && s.id === id);
+  if (i < 0) i = slots.findIndex((s, k) => k < 9 && !s);
+  if (i < 0) i = Save.data.hand < 9 ? Save.data.hand : 0;
+  slots[i] = { id, n };
+  Save.data.hand = i;
+  Save.store();
+};
+UI.creative = () => {
+  UI.show('<div id="creative"><div class="row" id="ctop"></div><h2></h2><div id="cgridall"></div><div class="row" id="clow"></div><div id="chot"></div><div class="row" id="cfoot"></div></div>');
+  Game.running = Game.online && Net.role === 'host';
+  const root = $('creative');
+  const tabs = (parent, list) => list.forEach(([name, icon]) => {
+    const b = press(parent, '', () => { creativeTab = name; UI.creative(); }, 'ctab' + (creativeTab === name ? ' on' : ''));
+    b.title = name; b.setAttribute('aria-label', name);
+    if (ITEMS[icon]) b.appendChild(art(ITEMS[icon].art, ITEMS[icon].pal));
+  });
+  tabs($('ctop'), TABS_TOP);
+  tabs($('clow'), TABS_LOW);
+  root.querySelector('h2').textContent = creativeTab;
+  const hotbar = () => {
+    $('chot').innerHTML = '';
+    Inv.clean().slice(0, 9).forEach((s, i) => {
+      const b = Bag.slot($('chot'), () => { Save.data.hand = i; Save.store(); hotbar(); }, i === Save.data.hand ? 'hand' : '');
+      if (s) Bag.icon(b, s.id, s.n);
+    });
+  };
+  for (const [id, def] of Object.entries(ITEMS)) {
+    if (def.hidden || (creativeTab !== 'ALL' && kindOf(id, def) !== creativeTab)) continue;
+    const b = Bag.slot($('cgridall'), () => { pickItem(id, def.block || def.food ? 64 : 1); Sfx.play('coin'); hotbar(); });
+    b.title = def.name;
+    Bag.icon(b, id, 1);
+  }
+  hotbar();
+  press($('cfoot'), 'MY BAG', () => bagOpen.call(Bag), 'blueb');
+  press($('cfoot'), 'CLOSE', () => Bag.close(), 'blueb');
+};
+const bagOpen = Bag.open;
+Bag.open = function () {
+  if (!Rules.creative()) return bagOpen.call(this);
+  if (Net.role === 'client' && Net.host) { Net.host.send({ t: 'keys' }); Net.last = ''; }
+  UI.creative();
+};
+const pauseForCreative = UI.pauseMenu;
+UI.pauseMenu = () => {
+  pauseForCreative();
+  // the list now opens from the bag button
+  for (const b of document.querySelectorAll('#screen .menu')) if (b.textContent === 'CREATIVE ITEMS') b.onclick = () => { UI.inGame = false; UI.creative(); };
+};
+
+// ---- slash commands ----
+const plain = text => String(text).toLowerCase().replace(/[^a-z0-9@]/g, '');
+const findPlayers = name => {
+  if (!name) return [Game.p];
+  if (name === '@a') return Game.players.slice();
+  return Game.players.filter(p => plain(p.info.name) === plain(name));
+};
+const sendTo = (p, msg) => { const c = Net.conns[Game.players.indexOf(p) - 1]; if (c) c.send(msg); };
+const COMMANDS = {
+  help: ['/help', 'Show every command', () => Object.values(COMMANDS).map(c => c[0]).join('\n')],
+  gamemode: ['/gamemode <survival|creative> [player]', 'Change game mode', ([mode, who]) => {
+    const gm = { survival: 'survival', s: 'survival', 0: 'survival', creative: 'creative', c: 'creative', 1: 'creative' }[mode];
+    const list = findPlayers(who);
+    if (!gm || !list.length) return null;
+    for (const p of list) {
+      p.gm = gm;
+      if (gm === 'survival') p.flying = false;
+      if (p !== Game.p) sendTo(p, { t: 'gm', gm });
+    }
+    return list.map(p => p.info.name).join(', ') + ' is now ' + gm.toUpperCase();
+  }],
+  give: ['/give <item> [amount] [player]', 'Give an item', ([item, amount, who]) => {
+    const id = Object.keys(ITEMS).find(k => !ITEMS[k].hidden && (plain(k) === plain(item || '') || plain(ITEMS[k].name) === plain(item || '')));
+    const list = findPlayers(who), n = Math.max(1, Math.min(640, parseInt(amount) || 1));
+    if (!id || !list.length) return null;
+    for (const p of list) for (let left = n; left > 0; left -= 64) Game.give(p, id, Math.min(64, left));
+    return 'Gave ' + n + ' ' + ITEMS[id].name;
+  }],
+  tp: ['/tp <place or player>', 'Teleport. Places: town, farm, forest, lake, cave...', args => {
+    const text = plain(args.join('')), place = WORLD.places.find(p => plain(p[0]) === text);
+    const friend = Game.players.find(p => plain(p.info.name) === text);
+    if (!place && !friend) return null;
+    const x = place ? place[1] : friend.x;
+    Object.assign(Game.p, { x, y: place ? surfaceY(x) - 16 : friend.y, vy: 0, safe: x, inv: 1.5 });
+    Game.follow();
+    return 'Teleported to ' + (place ? place[0] : friend.info.name);
+  }],
+  time: ['/time <day|night>', 'Change the time', ([when]) => {
+    if (when !== 'day' && when !== 'night') return null;
+    if (!Rules.now().cycle) return 'Turn on the daynight rule first';
+    Game.clock = Math.floor(Game.clock / CYCLE) * CYCLE + (when === 'day' ? 10 : DAY + 30);
+    return 'Time set to ' + when;
+  }],
+  difficulty: ['/difficulty <easy|normal|hard>', 'Change difficulty', ([name]) => {
+    const i = DIFFS.findIndex(d => plain(d) === plain(name || ''));
+    if (i < 0) return null;
+    Save.data.difficulty = Game.diff = i;
+    Save.store();
+    return 'Difficulty set to ' + DIFFS[i];
+  }],
+  gamerule: ['/gamerule <daynight|monsters|hunger|treasure|keep> <on|off>', 'Change a world rule', ([name, value]) => {
+    const key = { daynight: 'cycle', monsters: 'mobs', hunger: 'hunger', treasure: 'treasure', keep: 'keep' }[name];
+    if (!key || (value !== 'on' && value !== 'off')) return null;
+    Game.rules = Object.assign({}, Rules.now(), { [key]: value === 'on' });
+    const world = myWorld();
+    if (world) world.rules = Object.assign({}, Game.rules);
+    Save.store();
+    return name + ' is now ' + value;
+  }],
+  summon: ['/summon <zombie|slime|boar|bat|king|pig|cow...> [amount]', 'Spawn a mob (monsters burn in daylight)', ([type, amount]) => {
+    const n = Math.max(1, Math.min(10, parseInt(amount) || 1)), animal = ANIMALS.hasOwnProperty(type), monster = TYPES.hasOwnProperty(type) && type !== 'boss';
+    if (!animal && !monster) return null;
+    for (let i = 0; i < n; i++) {
+      const x = Math.max(10, Math.min(WORLD.len - 40, Game.p.x + Game.p.dir * (60 + i * 18)));
+      const mob = animal ? Life.spawn(type, x) : makeEnemy(type, x);
+      mob.y = Game.p.y + Game.p.h - mob.h - 2;
+      (animal ? Game.animals : Game.enemies).push(mob);
+    }
+    return 'Summoned ' + n + ' ' + type;
+  }],
+  heal: ['/heal [player]', 'Full health and food', ([who]) => {
+    const list = findPlayers(who);
+    if (!list.length) return null;
+    for (const p of list) Object.assign(p, { hp: p.maxHp, food: 20, air: 10 });
+    return 'Healed';
+  }],
+  kill: ['/kill [player]', 'Knock a player out', ([who]) => {
+    const list = findPlayers(who);
+    if (!list.length) return null;
+    for (const p of list) Object.assign(p, { hp: 0, dead: 3 });
+    return 'Knocked out ' + list.map(p => p.info.name).join(', ');
+  }],
+  fly: ['/fly', 'Start or stop flying (creative)', () => { if (!Rules.creative()) return 'You need creative mode'; Fly.toggle(); return Game.p.flying ? 'Flying' : 'Not flying'; }],
+  list: ['/list', 'Who is playing', () => Game.players.map(p => p.info.name).join(', ')]
+};
+const Commands = {
+  // the host of a creative world (or a creative player) can use commands
+  allowed() { return Game.mode === 'world' && !(Game.online && Net.role === 'client') && (Rules.now().mode === 'creative' || Rules.creative()); },
+  run(line) {
+    if (!this.allowed()) return 'Commands work only for the host of a creative world';
+    const [name, ...args] = String(line).trim().replace(/^\//, '').split(/\s+/);
+    const command = COMMANDS.hasOwnProperty(name.toLowerCase()) && COMMANDS[name.toLowerCase()];
+    if (!command) return 'Unknown command. Type /help';
+    const result = command[2](name.toLowerCase() === 'give' ? args : args.map(a => a.toLowerCase()));
+    return result === null ? 'Use: ' + command[0] : result;
+  },
+  open() {
+    if (!this.allowed()) return;
+    UI.show('<div class="blue"><h2 class="ribbon">COMMANDS</h2><form id="cmdform" class="row" autocomplete="off"><input id="cmd" maxlength="60" enterkeyhint="go"><button class="blueb">RUN</button></form><p id="cmdout"></p><div id="cmdlist"></div><div class="row" id="cmdfoot"></div></div>');
+    Game.running = Game.online && Net.role === 'host';
+    const input = $('cmd'), filter = () => {
+      $('cmdlist').innerHTML = '';
+      const typed = input.value.replace(/^\//, '').split(' ')[0].toLowerCase();
+      for (const [name, [use, what]] of Object.entries(COMMANDS)) {
+        if (!name.startsWith(typed)) continue;
+        const b = press($('cmdlist'), '', () => { input.value = '/' + name + ' '; filter(); input.focus(); }, 'field');
+        b.type = 'button';
+        b.append(el('span', '', use), el('small', '', what));
+      }
+    };
+    input.value = '/';
+    input.oninput = filter;
+    $('cmdform').onsubmit = e => {
+      e.preventDefault();
+      const out = this.run(input.value);
+      $('cmdout').textContent = out;
+      Game.note = { text: out.split('\n')[0].slice(0, 44), t: 2.5 };
+      input.value = '/';
+      filter();
+    };
+    press($('cmdfoot'), 'CLOSE', () => Bag.close(), 'blueb');
+    filter();
+    input.focus();
+  }
+};
+addEventListener('keydown', e => { if (e.key === '/' && Game.running && e.target.tagName !== 'INPUT' && Commands.allowed()) { e.preventDefault(); Commands.open(); } });
+
+// ---- messages for flying, block solidity and game mode in multiplayer ----
+const acceptBase = Net.accept;
+Net.accept = function (c) {
+  // add to the connection's data listener instead of replacing it
+  const on = c.on.bind(c);
+  c.on = (event, fn) => on(event, event !== 'data' ? fn : d => {
+    fn(d);
+    if (!d || Net.role !== 'host') return;
+    Net.heard(c, d);
+    const p = Game.online && Game.players[Net.conns.indexOf(c) + 1];
+    if (!p) return;
+    if (d.t === 'fly') Fly.set(p, !!d.on);
+    if (d.t === 'ghost') p.ghost = !!d.on;
+  });
+  acceptBase.call(this, c);
+  c.on = on;
+};
+Net.heard = () => {};
+const receiveBase = Net.receive;
+Net.receive = function (d) {
+  if (d.t === 'gm') { Game.p.gm = d.gm === 'creative' ? 'creative' : 'survival'; return; }
+  receiveBase.call(this, d);
+  if (d.t === 'start' && Save.data.solid === false) this.host.send({ t: 'ghost', on: true });
+};
+
+// ---- styles ----
+document.head.appendChild(el('style', '', `
+.btn.arrow{border:0;background-color:transparent;background-size:100% 100%;image-rendering:pixelated;opacity:.88}
+.btn.arrow.on,.btn.arrow:active{background-color:transparent;filter:brightness(1.45);transform:translateY(2px)}
+.blue{width:100%;max-width:480px;padding:10px;border:3px solid #0d0b14;background:#27306aee;box-shadow:inset 0 0 0 2px #4d5f9e;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.ribbon{align-self:center;padding:7px 18px;border:3px solid #0d0b14;background:#4d5fae;color:#fff;font-size:13px}
+.row{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+.blueb{flex:1;padding:10px 6px;border:3px solid #0d0b14;background:#3d4a8c;box-shadow:inset 0 0 0 2px #6c7db8;color:#fff;font:9px 'Press Start 2P',monospace}
+.blueb:disabled{opacity:.4}
+#worldlist{max-width:none;max-height:none}
+.worldrow{flex-direction:column;align-items:stretch;border-color:#6c7db8;background:#3d4a8c}
+.worldrow .row{flex-wrap:nowrap;justify-content:flex-start}
+.worldrow .face{width:46px;height:48px;padding:4px;background:#171d44;border:2px solid #6c7db8;flex-shrink:0}
+.worldrow .face canvas{width:100%;height:100%;image-rendering:pixelated}
+.worldrow .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;text-align:left}
+.worldrow .info b{font-size:10px;font-weight:normal;overflow-wrap:anywhere}
+.badges{display:flex;flex-wrap:wrap;gap:4px}
+.badges span{display:inline;flex:none;background:#171d44;padding:2px 6px;font-size:7px}
+.badges .survival{color:#5fe0d0}.badges .creative{color:#ff9ad0}
+.worldrow .actions button{margin:0}
+.worldrow button.ico{width:34px;height:34px;padding:3px;background:#27306a;border:2px solid #0d0b14}
+.ico canvas{width:100%;height:100%;image-rendering:pixelated}
+.worldrow button.play{margin-left:auto;background:#2f8a3e;padding:10px 22px}
+#ftabs .tab{flex:1;background:#3d4a8c}
+#fbody{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+#fbody input{max-width:none}
+.field{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:9px;border:2px solid #6c7db8;background:#3d4a8c;color:#fff;text-align:left;font:8px/1.6 'Press Start 2P',monospace;flex-shrink:0}
+.field b{font-weight:normal;color:#5fe0d0}.field b.hard,.field b.off{color:#ff8a8a}.field b.creative{color:#ff9ad0}.field b.on,.field b.easy{color:#9fff7a}
+#cmdform{flex-wrap:nowrap}#cmdform input{flex:1;max-width:none;min-width:0}#cmdform .blueb{flex:0 0 auto}
+#cmdout{white-space:pre-line;color:#ffd23f;font-size:8px}
+#cmdlist{max-height:40vh;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:4px}
+#cmdlist .field{flex-direction:column;align-items:flex-start;gap:2px}#cmdlist small{color:#b9c4f0;font-size:6px}
+#gen{width:100%;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#genbar{position:relative;width:100%;height:18px;border:3px solid #fff;background:#140c1c;padding:2px}
+#genbar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#ffd23f 0 10px,#f2a01e 10px 14px)}
+#genbar b{position:absolute;top:-8px;transform:translateX(-50%);font-size:22px;text-shadow:0 0 6px #fff}
+#flybtn,#cmdbtn{position:fixed;top:82px;width:36px;height:36px;padding:4px;border:2px solid #fff9;background:#0007;color:#fff;font:14px 'Press Start 2P',monospace}
+#flybtn{right:132px}#cmdbtn{right:90px}
+#flybtn.on{background:#ffd23f}#flybtn canvas{width:100%;height:100%;image-rendering:pixelated}
+#solidbtn{position:fixed;left:50%;transform:translateX(-50%);bottom:100px;padding:6px 8px;border:2px solid #fff9;background:#000a;color:#fff;font:7px 'Press Start 2P',monospace}
+#charge{position:fixed;left:50%;transform:translateX(-50%);top:58%;width:54px;height:7px;border:1px solid #000;background:#0008;pointer-events:none}
+#charge i{display:block;height:100%;background:#fff}
+#charge.hidden{display:none}
+#creative{width:100%;max-width:460px;display:flex;flex-direction:column;gap:5px;flex-shrink:0;padding:8px;border:4px solid #c9d0e8;background:#2a1f45;--s:clamp(30px,9.6vh,40px)}
+#creative h2{font-size:10px}
+#creative .row{flex-wrap:nowrap}
+.ctab{flex:1;height:32px;padding:3px;border:2px solid #6a579c;background:#3b2d5c}
+.ctab.on{border-color:#ffd23f;background:#5a4a20}.ctab canvas{height:100%;width:auto;image-rendering:pixelated}
+#cgridall{display:grid;grid-template-columns:repeat(auto-fill,var(--s));grid-auto-rows:var(--s);gap:3px;justify-content:center;height:calc(var(--s)*3.6);overflow-y:auto;touch-action:pan-y}
+#chot{display:flex;justify-content:center;gap:2px}
+#bag.withbook{display:grid;grid-template-columns:clamp(150px,26vw,210px) auto;column-gap:8px}
+#bag.withbook>*{grid-column:2}
+#bag.withbook>#bookside{grid-column:1;grid-row:1/span 3;height:0;min-height:100%;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:5px;padding-right:4px;border-right:2px solid #6a579c}
+#bookside>div{display:flex;gap:6px;align-items:center;justify-content:space-between;text-align:left;font:7px/1.6 'Press Start 2P',monospace;flex-shrink:0}
+#bookside small{color:#b9a8e8;font-size:6px}#bookside p{font-size:6px;color:#ffd23f}
+`));
+</script>
+<script>
+// Voice chat in multiplayer: players call each other directly, the host shares who is in the room
+const Voice = {
+  on: false, stream: null, list: [], calls: {}, sounds: {}, talking: {}, peer: null,
+  myId() { return Net.peer && Net.peer.id; },
+  // answer calls from friends, with or without our own microphone
+  listen() {
+    const peer = Net.peer;
+    if (!peer || this.peer === peer) return;
+    this.peer = peer;
+    peer.on('call', call => {
+      const old = this.calls[call.peer];
+      if (old) old.call.close();
+      this.calls[call.peer] = { call, key: this.key(call.peer) };
+      call.on('stream', s => this.play(call.peer, s));
+      call.answer(this.stream || undefined);
+    });
+  },
+  key(id) { const other = this.list.find(v => v.id === id); return (this.on ? 1 : 0) + '' + (other && other.on ? 1 : 0); },
+  play(id, stream) {
+    const a = this.sounds[id] || (this.sounds[id] = new Audio());
+    a.srcObject = stream;
+    a.autoplay = true;
+    const playing = a.play();
+    if (playing) playing.catch(() => {});
+  },
+  drop(id) {
+    if (this.calls[id]) this.calls[id].call.close();
+    delete this.calls[id];
+    if (this.sounds[id]) this.sounds[id].srcObject = null;
+    delete this.sounds[id];
+  },
+  // the host keeps the list and sends it to everyone
+  share() {
+    if (Net.role !== 'host') return;
+    const list = [{ id: this.myId(), on: this.on }].concat(Net.conns.map(c => ({ id: c.peer, on: !!this.talking[c.peer] })));
+    for (const c of Net.conns) c.send({ t: 'voices', list });
+    this.apply(list);
+  },
+  apply(list) {
+    this.list = list.filter(v => v && typeof v.id === 'string');
+    this.listen();
+    const me = this.myId();
+    for (const id in this.calls) if (!this.list.some(v => v.id === id) || this.calls[id].key !== this.key(id)) this.drop(id);
+    if (!this.on) return;
+    clearTimeout(this.soon);
+    this.soon = setTimeout(() => {
+      if (!this.on || !Net.peer || !Net.peer.call) return;
+      for (const other of this.list) {
+        // if both talk, only one of them dials
+        if (other.id === me || this.calls[other.id] || (other.on && me > other.id)) continue;
+        const call = Net.peer.call(other.id, this.stream);
+        if (!call) continue;
+        this.calls[other.id] = { call, key: this.key(other.id) };
+        call.on('stream', s => this.play(other.id, s));
+      }
+    }, 600);
+  },
+  announce() {
+    if (Net.role === 'host') this.share();
+    else if (Net.host && Net.host.open) Net.host.send({ t: 'voice', on: this.on });
+  },
+  async toggle() {
+    if (this.on) {
+      this.stop();
+      this.announce();
+      return;
+    }
+    if (this.asking) return;
+    this.asking = true;
+    const role = Net.role;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (Net.role !== role || !role) { stream.getTracks().forEach(t => t.stop()); return; }
+      this.stream = stream;
+      this.on = true;
+      this.announce();
+    } catch (e) {
+      Net.hear('VOICE', 'Allow the microphone to talk.');
+    } finally { this.asking = false; }
+  },
+  stop() {
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null;
+    this.on = false;
+  },
+  reset() {
+    clearTimeout(this.soon);
+    this.stop();
+    for (const id of Object.keys(this.calls)) this.drop(id);
+    this.list = [];
+    this.talking = {};
+    this.peer = null;
+  }
+};
+Net.heard = (c, d) => {
+  if (d.t === 'voice') { Voice.talking[c.peer] = !!d.on; Voice.share(); }
+  if (d.t === 'hello') { Voice.listen(); setTimeout(() => Voice.share(), 300); }
+};
+const receiveVoice = Net.receive;
+Net.receive = function (d) {
+  if (d.t === 'voices') return Voice.apply(d.list || []);
+  receiveVoice.call(this, d);
+};
+const dropVoice = Net.drop;
+Net.drop = function (c) { dropVoice.call(this, c); delete Voice.talking[c.peer]; Voice.share(); };
+const leaveVoice = Net.leave;
+Net.leave = function () { Voice.reset(); leaveVoice.call(this); };
+for (const name of ['create', 'join']) {
+  const base = Net[name];
+  Net[name] = function (...args) { base.apply(this, args); Voice.listen(); };
+}
+
+const micButton = document.createElement('button');
+micButton.id = 'micbtn';
+micButton.className = 'hidden';
+micButton.onclick = () => { Sfx.unlock(); Voice.toggle(); };
+document.body.appendChild(micButton);
+const hudVoice = UI.hud;
+UI.hud = () => {
+  hudVoice();
+  const show = Game.online && Net.role && Game.level && $('screen').classList.contains('hidden');
+  micButton.classList.toggle('hidden', !show);
+  if (!show) return;
+  micButton.textContent = Voice.on ? 'MIC ON' : 'MIC OFF';
+  micButton.classList.toggle('on', Voice.on);
+};
+document.head.appendChild(el('style', '', `
+#micbtn{position:fixed;right:174px;top:82px;height:36px;padding:0 6px;border:2px solid #fff9;background:#8f1f33cc;color:#fff;font:7px 'Press Start 2P',monospace}
+#micbtn.on{background:#2f8a3e}#micbtn.hidden{display:none}
+`));
 </script>
 </body>
 </html>
