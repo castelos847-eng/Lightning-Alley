@@ -61,6 +61,8 @@ jobs:
           import android.net.Uri;
           import android.os.Bundle;
           import android.speech.tts.TextToSpeech;
+          import android.speech.tts.UtteranceProgressListener;
+          import android.speech.tts.Voice;
           import android.webkit.JavascriptInterface;
           import java.util.Locale;
           import android.content.pm.PackageManager;
@@ -81,6 +83,27 @@ jobs:
                 if (!ttsReady) return;
                 tts.setPitch(pitch);
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "talk");
+              }
+              // picks a male or female voice that works without internet, if the phone has one
+              @JavascriptInterface public void say(String text, float pitch, boolean girl) {
+                if (!ttsReady) return;
+                String[] codes = girl ? new String[] { "-sfg-", "-tpf-", "-tpc-", "-iob-", "-iog-" } : new String[] { "-iom-", "-iol-", "-tpd-" };
+                try {
+                  for (String code : codes) {
+                    boolean found = false;
+                    for (Voice v : tts.getVoices()) {
+                      if (v.getName().startsWith("en-us") && v.getName().contains(code) && !v.isNetworkConnectionRequired()) {
+                        tts.setVoice(v);
+                        found = true;
+                        break;
+                      }
+                    }
+                    if (found) break;
+                  }
+                } catch (Exception e) {
+                  // some phones cannot list voices, then the default one speaks
+                }
+                speak(text, pitch);
               }
               @JavascriptInterface public void stop() { if (ttsReady) tts.stop(); }
             }
@@ -129,6 +152,16 @@ jobs:
                   if (status != TextToSpeech.SUCCESS) return;
                   int language = tts.setLanguage(Locale.US);
                   ttsReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
+                  // tell the game when the voice starts, so the words appear together with it
+                  tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) {
+                      runOnUiThread(new Runnable() {
+                        public void run() { web.evaluateJavascript("window.ttsStart && window.ttsStart()", null); }
+                      });
+                    }
+                    @Override public void onDone(String id) {}
+                    @Override public void onError(String id) {}
+                  });
                 }
               });
               web.addJavascriptInterface(new Speaker(), "AndroidTTS");
